@@ -11,7 +11,7 @@ import {
 import './App.css'
 
 const STORAGE_KEY = 'diario-fabrica-registros'
-const API_URL = 'https://web-programao-final.vercel.app/api/exportar-quadro'
+const API_URL = '/api/pecas'
 const WORKFORCE_API_URL = '/api/efetivo'
 const RECORDS_API_URL = '/api/registros'
 const sectorOrder = [
@@ -149,7 +149,7 @@ function getTodayProgramLabel() {
 function normalizeProgramDate(value) {
   return String(value ?? '')
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[̀-ͯ]/g, '')
     .replace(/\./g, '')
     .replace(/\s+/g, '')
     .toLowerCase()
@@ -159,7 +159,7 @@ function normalizeProgramDate(value) {
 function normalizeStatus(value) {
   return String(value ?? '')
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[̀-ͯ]/g, '')
     .trim()
     .toLowerCase()
 }
@@ -181,19 +181,19 @@ function normalizeWorker(worker) {
 
 function normalizePiece(piece) {
   return {
-    idPeca: piece.id_peca,
+    idPeca: piece.id,
     obra: piece.obra,
     sigla: piece.sigla,
-    codigo: piece.peca,
+    codigo: piece.peca_nome,
     produto: piece.produto,
     secao: piece.secao,
-    descricao: piece.descricao_completa,
-    quantidade: Number(piece.quantidade) || 0,
-    volume: Number(piece.volume_m3_peso_kg) || 0,
+    descricao: piece.nome,
+    quantidade: Number(piece.qtd) || 0,
+    volume: Number(piece.vol) || 0,
     setorApi: piece.setor,
     statusApi: piece.status,
-    dataProgramada: piece.data_programada,
-    formaSubdivisao: piece.forma_subdivisao,
+    dataProgramada: piece.data,
+    formaSubdivisao: piece.sub,
   }
 }
 

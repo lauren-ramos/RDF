@@ -15,6 +15,21 @@ const __dirname = path.dirname(__filename)
 const distPath = path.resolve(__dirname, '../dist')
 const upload = multer({ storage: multer.memoryStorage() })
 
+function createSupabasePecasClient() {
+  const supabaseUrl = process.env.PECAS_SUPABASE_URL
+  const supabaseKey = process.env.PECAS_SUPABASE_KEY
+
+  if (!supabaseUrl || !supabaseKey) {
+    throw new Error(
+      'Configure PECAS_SUPABASE_URL e PECAS_SUPABASE_KEY para buscar peças.',
+    )
+  }
+
+  return createClient(supabaseUrl, supabaseKey, {
+    auth: { persistSession: false },
+  })
+}
+
 function createSupabaseAdminClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -401,6 +416,31 @@ app.use(express.json())
 app.get('/api/health', (_request, response) => {
   response.json({ ok: true })
 })
+
+app.get('/api/pecas', async (_request, response) => {
+  try {
+    const supabase = createSupabasePecasClient()
+    const { data, error } = await supabase
+      .from('pecas')
+      .select('id, nome, vol, data, sub, status, setor, qtd, secao, produto, sigla, obra, peca_nome')
+      .eq('setor', 'concretagem')
+      .eq('status', 'Programado')
+      .order('nome', { ascending: true })
+
+    if (error) {
+      throw new Error(error.message)
+    }
+
+    response.json({ dados: data ?? [] })
+  } catch (error) {
+    console.error('Erro na rota /api/pecas:', error)
+    response.status(500).json({
+      success: false,
+      error: error instanceof Error ? error.message : 'Erro desconhecido',
+    })
+  }
+})
+
 
 app.get('/api/efetivo', async (_request, response) => {
   try {
