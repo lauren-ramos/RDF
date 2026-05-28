@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+﻿import { useEffect, useMemo, useState } from 'react'
 import {
   BrowserRouter,
   NavLink,
@@ -14,6 +14,8 @@ const STORAGE_KEY = 'diario-fabrica-registros'
 const API_URL = '/api/pecas'
 const WORKFORCE_API_URL = '/api/efetivo'
 const RECORDS_API_URL = '/api/registros'
+const MOBILE_BREAKPOINT = 720
+
 const sectorOrder = [
   'Armação',
   'Corte e Dobra',
@@ -149,7 +151,7 @@ function getTodayProgramLabel() {
 function normalizeProgramDate(value) {
   return String(value ?? '')
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/\./g, '')
     .replace(/\s+/g, '')
     .toLowerCase()
@@ -159,7 +161,7 @@ function normalizeProgramDate(value) {
 function normalizeStatus(value) {
   return String(value ?? '')
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .trim()
     .toLowerCase()
 }
@@ -442,7 +444,7 @@ function buildSectorGroups(entries) {
     group.pieceCount += entryPieceCount(entry)
     group.volume += entryVolume(entry)
     group.downtime += Number(entry.downtime)
-    group.alerts += entry.status === 'Concluído' ? 0 : 1
+    group.alerts += normalizeStatus(entry.status) === 'concluido' ? 0 : 1
 
     for (const member of entry.crewMembers) {
       group.crewMembers.add(member)
@@ -489,14 +491,19 @@ function buildDateGroups(entries) {
     }))
 }
 
-function Sidebar({ entries }) {
-  const openItems = entries.filter((entry) => entry.status !== 'Concluído').length
+// ===== DESKTOP: COMPONENTES DE INTERFACE =====
+function DesktopSidebar({ entries }) {
+  const openItems = entries.filter(
+    (entry) => normalizeStatus(entry.status) !== 'concluido',
+  ).length
 
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
-        <p className="eyebrow">Diário de Fábrica</p>
-        <h1>Chão de fábrica</h1>
+        <div className="title-inline">
+          <p className="eyebrow">Diário de Fábrica</p>
+          <h1>Chão de fábrica</h1>
+        </div>
         <p className="sidebar-text">
           Selecione setor, equipe e peças planejadas para montar o diário da
           operação.
@@ -521,7 +528,7 @@ function Sidebar({ entries }) {
         >
           <span className="nav-index">02</span>
           <div>
-            <span className="nav-title">Formulário</span>
+            <span className="nav-title">Novo formulário</span>
             <small>Selecionar peças e efetivo</small>
           </div>
         </NavLink>
@@ -570,7 +577,7 @@ function Hero({ totalPieces, totalVolume, totalCrew, attentionCount }) {
   )
 }
 
-function DashboardPage({ entries, filters, onFilterChange, onDeleteEntry }) {
+function DesktopDashboardPage({ entries, filters, onFilterChange, onDeleteEntry }) {
   const filteredEntries = filterEntries(entries, filters)
   const sectorGroups = buildSectorGroups(filteredEntries)
   const [selectedSectorState, setSelectedSectorState] = useState('')
@@ -597,7 +604,7 @@ function DashboardPage({ entries, filters, onFilterChange, onDeleteEntry }) {
     filteredEntries.flatMap((entry) => entry.crewMembers),
   ).size
   const attentionCount = filteredEntries.filter(
-    (entry) => entry.status !== 'Concluído',
+    (entry) => normalizeStatus(entry.status) !== 'concluido',
   ).length
 
   function toggleDate(date) {
@@ -863,7 +870,7 @@ function DashboardPage({ entries, filters, onFilterChange, onDeleteEntry }) {
   )
 }
 
-function FormPage({
+function DesktopFormPage({
   form,
   onFormChange,
   onSubmit,
@@ -953,6 +960,511 @@ function FormPage({
       {submitSuccess ? <p className="form-success">{submitSuccess}</p> : null}
 
       <form onSubmit={onSubmit}>
+        <div className="form-grid">
+          <label>
+            Data
+            <input
+              type="date"
+              name="date"
+              value={form.date}
+              onChange={onFormChange}
+              required
+            />
+          </label>
+
+          <label>
+            Turno
+            <select name="shift" value={form.shift} onChange={onFormChange}>
+              <option>Turno A</option>
+              <option>Turno B</option>
+              <option>Turno C</option>
+            </select>
+          </label>
+
+          <label>
+            Setor
+            <select name="sector" value={form.sector} onChange={onFormChange}>
+              {sectorOrder.map((sector) => (
+                <option key={sector}>{sector}</option>
+              ))}
+            </select>
+          </label>
+
+          <label>
+            Responsável
+            <input
+              type="text"
+              name="lead"
+              value={form.lead}
+              onChange={onFormChange}
+              placeholder="Nome do líder"
+              required
+            />
+          </label>
+
+          <label>
+            Parada (min)
+            <input
+              type="number"
+              min="0"
+              name="downtime"
+              value={form.downtime}
+              onChange={onFormChange}
+              required
+            />
+          </label>
+
+          <label>
+            Status
+            <select name="status" value={form.status} onChange={onFormChange}>
+              <option>Em andamento</option>
+              <option>Concluído</option>
+              <option>Atenção</option>
+              <option>Parado</option>
+            </select>
+          </label>
+
+          <label>
+            Segurança
+            <select name="safety" value={form.safety} onChange={onFormChange}>
+              <option>Sem ocorrências</option>
+              <option>Desvio comportamental</option>
+              <option>Incidente registrado</option>
+            </select>
+          </label>
+
+          <label>
+            Qualidade
+            <select name="quality" value={form.quality} onChange={onFormChange}>
+              <option>Dentro do padrão</option>
+              <option>Revisão solicitada</option>
+              <option>Retrabalho</option>
+            </select>
+          </label>
+
+          <section className="full-width selector-panel">
+            <div className="selector-header">
+              <div>
+                <p className="panel-kicker">Peças da API</p>
+                <h3>Selecionar peças programadas para hoje</h3>
+              </div>
+              <span className="panel-badge">
+                {form.selectedPieces.length} selecionada(s)
+              </span>
+            </div>
+
+            <span className="mobile-section-chip">Peças</span>
+
+            <input
+              className="mobile-search-input"
+              type="search"
+              value={pieceSearch}
+              onChange={(event) => setPieceSearch(event.target.value)}
+              placeholder="Buscar por código, obra, descrição ou produto"
+            />
+
+            <p className="hint-text">
+              Exibindo peças programadas em {todayProgramLabel} e as que já
+              estavam vinculadas ao registro.
+            </p>
+
+            {piecesLoading ? <p className="hint-text">Carregando peças da API...</p> : null}
+            {piecesError ? <p className="form-error">{piecesError}</p> : null}
+
+            <div className="selected-piece-list">
+              {form.selectedPieces.map((piece) => (
+                <span className="piece-chip selected" key={piece.idPeca}>
+                  {piece.codigo} · {piece.obra}
+                </span>
+              ))}
+            </div>
+
+            <div className="mobile-list-heading">
+              <strong>Peças</strong>
+            </div>
+
+            <div className="piece-picker">
+              {filteredPieces.length === 0 ? (
+                <p className="empty-picker">
+                  Nenhuma peça programada para hoje foi encontrada.
+                </p>
+              ) : null}
+
+              {filteredPieces.slice(0, 24).map((piece) => {
+                const isChecked = form.selectedPieces.some(
+                  (selected) => selected.idPeca === piece.idPeca,
+                )
+
+                return (
+                  <label className={`piece-option ${isChecked ? 'checked' : ''}`} key={piece.idPeca}>
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => onTogglePiece(piece)}
+                    />
+                    <div>
+                      <strong>
+                        {piece.codigo} · {piece.obra}
+                      </strong>
+                      <p>{piece.descricao}</p>
+                      <small>
+                        {piece.produto} · {piece.dataProgramada} · {formatNumber(piece.volume)} m3
+                      </small>
+                    </div>
+                  </label>
+                )
+              })}
+            </div>
+          </section>
+
+          <section className="full-width selector-panel">
+            <div className="selector-header">
+              <div>
+                <p className="panel-kicker">Efetivo</p>
+                <h3>Selecionar equipe presente hoje</h3>
+              </div>
+              <span className="panel-badge">{form.crewMembers.length} pessoa(s)</span>
+            </div>
+
+            <span className="mobile-section-chip">Pessoas</span>
+
+            <div className="crew-layout">
+              <input
+                className="mobile-search-input"
+                type="search"
+                value={workerSearch}
+                onChange={(event) => setWorkerSearch(event.target.value)}
+                placeholder="Buscar por nome ou PIS"
+              />
+
+              <p className="hint-text">
+                Exibindo somente colaboradores com entrada registrada hoje.
+              </p>
+
+              {workersSummary.totalPresentes > 0 ? (
+                <p className="hint-text">
+                  {workersSummary.totalPresentes} pessoa(s) presente(s) hoje
+                  {workersSummary.totalAtivos > 0
+                    ? ` de ${workersSummary.totalAtivos} colaborador(es) ativo(s)`
+                    : ''}
+                  .
+                </p>
+              ) : null}
+
+              {workersLoading ? (
+                <p className="hint-text">Carregando efetivo da RHID...</p>
+              ) : null}
+              {workersError ? <p className="form-error">{workersError}</p> : null}
+
+              <div className="mobile-list-heading">
+                <strong>Pessoas presentes</strong>
+                <span>
+                  {workersSummary.totalAtivos > 0
+                    ? `${workersSummary.totalPresentes}/${workersSummary.totalAtivos}`
+                    : workersSummary.totalPresentes}
+                </span>
+              </div>
+
+              <div className="crew-tags">
+                {form.crewMembers.map((member) => (
+                  <button
+                    key={member}
+                    type="button"
+                    className="crew-tag"
+                    onClick={() => onRemoveCrewMember(member)}
+                  >
+                    {member}
+                  </button>
+                ))}
+              </div>
+
+              <div className="worker-picker">
+                {filteredWorkers.length === 0 ? (
+                  <p className="empty-picker">
+                    Nenhum colaborador presente hoje foi encontrado.
+                  </p>
+                ) : null}
+
+                {filteredWorkers.slice(0, 30).map((worker) => {
+                  const isSelected = form.crewMembers.includes(worker.nome)
+
+                  return (
+                    <button
+                      key={worker.id}
+                      type="button"
+                      className={`worker-option ${isSelected ? 'checked' : ''}`}
+                      onClick={() => onToggleCrewMember(worker.nome)}
+                    >
+                      <strong>{worker.nome}</strong>
+                      <span>
+                        {worker.batida1 ? `Entrada ${worker.batida1}` : 'Sem horário'}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </section>
+
+          <label className="full-width">
+            Observação
+            <textarea
+              name="note"
+              value={form.note}
+              onChange={onFormChange}
+              placeholder="Descreva o que aconteceu no turno."
+              rows="4"
+              required
+            />
+          </label>
+
+          <label className="full-width">
+            Ação imediata
+            <textarea
+              name="action"
+              value={form.action}
+              onChange={onFormChange}
+              placeholder="Informe o plano de resposta, se houver."
+              rows="3"
+            />
+          </label>
+
+          <section className="full-width selector-panel">
+            <div className="selector-header">
+              <div>
+                <p className="panel-kicker">Registro fotográfico</p>
+                <h3>Adicionar fotos do diário</h3>
+              </div>
+              <span className="panel-badge">
+                {form.existingPhotos.length + form.newPhotos.length} foto(s)
+              </span>
+            </div>
+
+            <label className="upload-field">
+              <span>Selecionar imagens</span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={onAddPhotos}
+              />
+            </label>
+
+            <p className="hint-text">
+              {isEditing
+                ? 'Você pode manter, remover ou adicionar novas fotos ao registro.'
+                : 'Adicione fotos para documentar a execução, qualidade ou ocorrências do turno.'}
+            </p>
+
+            <div className="photo-grid">
+              {form.existingPhotos.map((photo) => (
+                <article className="photo-card" key={photo.id}>
+                  <img
+                    className="photo-thumb"
+                    src={photo.publicUrl}
+                    alt={photo.fileName}
+                  />
+                  <div className="photo-meta">
+                    <strong>{photo.fileName}</strong>
+                    <span>{formatNumber(photo.sizeBytes / 1024)} KB</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="danger-button"
+                    onClick={() => onRemoveExistingPhoto(photo)}
+                  >
+                    Remover foto
+                  </button>
+                </article>
+              ))}
+
+              {form.newPhotos.map((photo) => (
+                <article className="photo-card" key={photo.localId}>
+                  <img
+                    className="photo-thumb"
+                    src={photo.previewUrl}
+                    alt={photo.fileName}
+                  />
+                  <div className="photo-meta">
+                    <strong>{photo.fileName}</strong>
+                    <span>{formatNumber(photo.sizeBytes / 1024)} KB</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="danger-button"
+                    onClick={() => onRemoveNewPhoto(photo.localId)}
+                  >
+                    Remover foto
+                  </button>
+                </article>
+              ))}
+
+              {form.existingPhotos.length === 0 && form.newPhotos.length === 0 ? (
+                <p className="empty-picker">
+                  Nenhuma foto adicionada ao registro.
+                </p>
+              ) : null}
+            </div>
+          </section>
+        </div>
+
+        <button className="primary-button" type="submit">
+          {submittingRecord
+            ? 'Salvando registro...'
+            : isEditing
+              ? 'Atualizar registro'
+              : 'Registrar no diário'}
+        </button>
+      </form>
+    </section>
+  )
+}
+
+
+function DesktopDashboardLayout({ entries, filters, onFilterChange, onDeleteEntry }) {
+  return (
+    <main className="app-layout dashboard-layout">
+      <DesktopSidebar entries={entries} />
+
+      <div className="page-content">
+        <DesktopDashboardPage
+          entries={entries}
+          filters={filters}
+          onFilterChange={onFilterChange}
+          onDeleteEntry={onDeleteEntry}
+        />
+      </div>
+    </main>
+  )
+}
+
+function DesktopFormLayout(props) {
+  const [searchParams] = useSearchParams()
+  const isEditing = Boolean(searchParams.get('editar'))
+
+  return (
+    <main className="form-screen">
+      <section className="form-screen-header">
+        <div>
+          <div className="title-inline">
+            <p className="eyebrow">Diário de Fábrica</p>
+            <h1>{isEditing ? 'Editar registro' : 'Formulário de produção'}</h1>
+          </div>
+          <p className="form-screen-text">
+            {isEditing
+              ? 'Tela dedicada para corrigir completamente um registro já lançado.'
+              : 'Tela dedicada para celular, sem elementos do dashboard competindo com o preenchimento.'}
+          </p>
+        </div>
+
+        <NavLink to="/dashboard" className="back-link">
+          Voltar ao dashboard
+        </NavLink>
+      </section>
+
+      <div className="form-screen-body">
+        <DesktopFormPage {...props} isEditing={isEditing} />
+      </div>
+    </main>
+  )
+}
+
+// ===== MOBILE: COMPONENTES DE INTERFACE =====
+function MobileFormPage({
+  form,
+  onFormChange,
+  onSubmit,
+  availablePieces,
+  availableWorkers,
+  piecesLoading,
+  piecesError,
+  workersLoading,
+  workersError,
+  workersSummary,
+  onTogglePiece,
+  onToggleCrewMember,
+  onRemoveCrewMember,
+  onAddPhotos,
+  onRemoveExistingPhoto,
+  onRemoveNewPhoto,
+  submitError,
+  submitSuccess,
+  submittingRecord,
+  isEditing,
+}) {
+  const [pieceSearch, setPieceSearch] = useState('')
+  const [workerSearch, setWorkerSearch] = useState('')
+  const todayProgramLabel = getTodayProgramLabel()
+
+  const pieceOptions = useMemo(
+    () => mergePieces(form.selectedPieces, availablePieces),
+    [form.selectedPieces, availablePieces],
+  )
+  const workerOptions = useMemo(
+    () =>
+      mergeWorkers(
+        form.crewMembers.map((member, index) => ({
+          id: `selected-${index}-${member}`,
+          nome: member,
+        })),
+        availableWorkers,
+      ),
+    [form.crewMembers, availableWorkers],
+  )
+
+  const filteredPieces = useMemo(() => {
+    return pieceOptions.filter((piece) => {
+      if (pieceSearch.trim() === '') {
+        return true
+      }
+
+      return `${piece.codigo} ${piece.obra} ${piece.descricao} ${piece.produto} ${piece.sigla}`
+        .toLowerCase()
+        .includes(pieceSearch.toLowerCase())
+    })
+  }, [pieceOptions, pieceSearch])
+  const filteredWorkers = useMemo(() => {
+    return workerOptions.filter((worker) => {
+      if (workerSearch.trim() === '') {
+        return true
+      }
+
+      return `${worker.nome} ${worker.pis}`
+        .toLowerCase()
+        .includes(workerSearch.toLowerCase())
+    })
+  }, [workerOptions, workerSearch])
+
+  return (
+    <main className="panel entry-form mobile-form-page">
+      <div className="mobile-dashboard" style={{ width: '350px' }}>
+        <aside className="sidebar">
+          <div className="sidebar-brand">
+            <p className="eyebrow">Diário de Fábrica</p>
+          </div>
+        </aside>
+      </div>
+      <NavLink to="/dashboard" className="back-link mobile-form-back">
+        ← Voltar ao dashboard
+      </NavLink>
+      
+      <h1 className="mobile-form-title-box">{isEditing ? 'Editar registro' : 'Formulário'}</h1>
+
+      {submitError ? <p className="form-error">{submitError}</p> : null}
+      {submitSuccess ? <p className="form-success">{submitSuccess}</p> : null}
+
+      <form onSubmit={onSubmit} className="mobile-form-shell">
+        <div className="form-intro mobile-form-intro">
+          <p className="mobile-intro-kicker">Formulário</p>
+          <h2>{isEditing ? 'Editar registro' : 'Registrar novo turno'}</h2>
+          <div className="intro-band" />
+          <p>
+            {isEditing
+              ? 'Ajuste setor, peças, efetivo e apontamentos para corrigir o registro.'
+              : 'Selecione as peças da programação, informe o efetivo participante e vincule o registro ao setor executante.'}
+          </p>
+        </div>
+
         <div className="form-grid">
           <label>
             Data
@@ -1181,7 +1693,7 @@ function FormPage({
           </section>
 
           <label className="full-width">
-            Observações
+            <p className="panel-kicker">Observações</p>
             <textarea
               name="note"
               value={form.note}
@@ -1193,7 +1705,7 @@ function FormPage({
           </label>
 
           <label className="full-width">
-            Ação imediata
+            <p className="panel-kicker">Ação imediata</p>
             <textarea
               name="action"
               value={form.action}
@@ -1282,65 +1794,347 @@ function FormPage({
           </section>
         </div>
 
-        <button className="primary-button" type="submit">
-          {submittingRecord
-            ? 'Salvando registro...'
-            : isEditing
-              ? 'Atualizar registro'
-              : 'Registrar no diário'}
-        </button>
       </form>
-    </section>
+      <button className="primary-button" type="submit">
+        {submittingRecord
+          ? 'Salvando registro...'
+          : isEditing
+            ? 'Atualizar registro'
+            : 'Registrar no diário'}
+      </button>
+    </main>
   )
 }
 
-function DashboardLayout({ entries, filters, onFilterChange, onDeleteEntry }) {
-  return (
-    <main className="app-layout dashboard-layout">
-      <Sidebar entries={entries} />
 
-      <div className="page-content">
-        <DashboardPage
-          entries={entries}
-          filters={filters}
-          onFilterChange={onFilterChange}
-          onDeleteEntry={onDeleteEntry}
-        />
+function MobileDashboardLayout({ entries, filters, onFilterChange, onDeleteEntry }) {
+  const filteredEntries = filterEntries(entries, filters)
+  const sectorGroups = buildSectorGroups(filteredEntries)
+  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false)
+  const totalPieces = filteredEntries.reduce(
+    (sum, entry) => sum + entryPieceCount(entry),
+    0,
+  )
+  const totalCrew = new Set(
+    filteredEntries.flatMap((entry) => entry.crewMembers),
+  ).size
+  const attentionCount = filteredEntries.filter(
+    (entry) => normalizeStatus(entry.status) !== 'concluido',
+  ).length
+  const activeSector =
+    filters.sector === 'Todos'
+      ? null
+      : sectorGroups.find((group) => group.sector === filters.sector)
+  const dateGroups = activeSector ? buildDateGroups(activeSector.entries) : []
+
+  function handleChipFilter(value) {
+    onFilterChange({
+      target: {
+        name: 'sector',
+        value,
+      },
+    })
+  }
+
+  function openFilterModal() {
+    setIsFilterModalOpen(true)
+  }
+
+  function closeFilterModal() {
+    setIsFilterModalOpen(false)
+  }
+
+  function handleAllCardClick(sector) {
+    handleChipFilter(sector)
+  }
+
+  return (
+    <main className="app-layout dashboard-layout dashboard-layout-mobile">
+      <div className="mobile-dashboard">
+        <aside className="sidebar">
+          <div className="sidebar-brand">
+            <p className="eyebrow">Diário de Fábrica</p>
+          </div>
+        </aside>
+        <section className="mobile-kpis">
+          <article className="mobile-kpi-card">
+            <span>Peças Registradas</span>
+            <strong>{totalPieces}</strong>
+          </article>
+          <article className="mobile-kpi-card">
+            <span>Efetivo Mobilizado</span>
+            <strong>{totalCrew}</strong>
+          </article>
+          <article className="mobile-kpi-card-attention">
+            <span>Pontos de Atenção</span>
+            <strong>{attentionCount}</strong>
+          </article>
+        </section>
+
+        <nav className="sidebar-nav" aria-label="Navegação mobile">
+          <NavLink
+            to="/formulario"
+            className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+          >
+            <div>
+              <span className="nav-title">Novo formulário</span>
+            </div>
+          </NavLink>
+        </nav>
+
+        <section className="mobile-dashboard-head">
+          <h2>Dashboard</h2>
+          <button
+            type="button"
+            className="mobile-filter-icon"
+            aria-label="Abrir filtros"
+            onClick={openFilterModal}
+          >
+            <span />
+          </button>
+        </section>
+
+        {isFilterModalOpen ? (
+          <div className="mobile-filter-overlay" onClick={closeFilterModal}>
+            <section
+              className="mobile-filter-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Filtros do dashboard"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="mobile-filter-modal-header">
+                <h3 className="mobile-filter-modal-title">Filtros</h3>
+                <button
+                  type="button"
+                  className="mobile-filter-close"
+                  onClick={closeFilterModal}
+                >
+                  Fechar
+                </button>
+              </div>
+
+              <div className="mobile-filter-grid">
+                <label className="filter-field">
+                  <span>Data</span>
+                  <input
+                    type="date"
+                    name="date"
+                    value={filters.date}
+                    onChange={onFilterChange}
+                  />
+                </label>
+
+                <label className="filter-field">
+                  <span>Setor</span>
+                  <select
+                    name="sector"
+                    value={filters.sector}
+                    onChange={onFilterChange}
+                  >
+                    <option>Todos</option>
+                    {sectorOrder.map((sector) => (
+                      <option key={sector}>{sector}</option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="filter-field">
+                  <span>Turno</span>
+                  <select
+                    name="shift"
+                    value={filters.shift}
+                    onChange={onFilterChange}
+                  >
+                    <option>Todos</option>
+                    <option>Turno A</option>
+                    <option>Turno B</option>
+                    <option>Turno C</option>
+                  </select>
+                </label>
+
+                <label className="filter-field">
+                  <span>Status</span>
+                  <select
+                    name="status"
+                    value={filters.status}
+                    onChange={onFilterChange}
+                  >
+                    <option>Todos</option>
+                    <option>Concluído</option>
+                    <option>Em andamento</option>
+                    <option>Atenção</option>
+                    <option>Parado</option>
+                  </select>
+                </label>
+              </div>
+            </section>
+          </div>
+        ) : null}
+
+        <section className="mobile-chips">
+          <button
+            type="button"
+            className={`mobile-chip ${filters.sector === 'Todos' ? 'active' : ''}`}
+            onClick={() => handleChipFilter('Todos')}
+          >
+            Tudo
+          </button>
+          {sectorOrder.map((sector) => (
+            <button
+              key={sector}
+              type="button"
+              className={`mobile-chip ${filters.sector === sector ? 'active' : ''}`}
+              onClick={() => handleChipFilter(sector)}
+            >
+              {sector}
+            </button>
+          ))}
+        </section>
+
+
+        <section className="mobile-sector-list">
+          <label className="filter-field filter-search-mobile">
+            <span>Busca</span>
+            <input
+              type="search"
+              name="query"
+              value={filters.query}
+              onChange={onFilterChange}
+              placeholder="Buscar por setor, líder, peça ou obra"
+            />
+          </label>
+
+          {filters.sector === 'Todos'
+            ? sectorGroups.map((group) => (
+                <button
+                  type="button"
+                  className="mobile-sector-card mobile-sector-card-button"
+                  key={group.sector}
+                  onClick={() => handleAllCardClick(group.sector)}
+                >
+                  <div className="mobile-sector-top">
+                    <span className="sector-name">{group.sector}</span>
+                    <span
+                      className={`status-pill mobile-status-pill ${
+                        group.alerts > 0 ? 'atencao' : 'concluido'
+                      }`}
+                    >
+                      {group.alerts > 0 ? `${group.alerts} alerta(s)` : 'Estável'}
+                    </span>
+                  </div>
+
+                  <p className="mobile-record-total">
+                    <strong>{group.entries.length}</strong> Registro(s)
+                  </p>
+
+                  <div className="sector-meta">
+                    <span>{group.pieceCount} peça(s)</span>
+                    <span>{formatNumber(group.volume)} m3</span>
+                    <span>{group.crewCount} no efetivo</span>
+                  </div>
+
+                  <div className="sector-meta">
+                    <span>{group.entries.length} registro(s)</span>
+                    <span>{group.downtime} min parada</span>
+                  </div>
+                  <small>Atualizado em {formatTimestamp(group.lastCreatedAt)}</small>
+                </button>
+              ))
+            : null}
+
+          {filters.sector !== 'Todos' && activeSector ? (
+            <section className="panel sector-detail mobile-sector-detail">
+              <div className="panel-heading compact">
+                <div>
+                  <p className="panel-kicker">Detalhe do setor</p>
+                  <h2>{activeSector.sector}</h2>
+                </div>
+                <div className="mobile-sector-meta">
+                  <span className="panel-badge">{dateGroups.length} data(s)</span>
+                </div>
+              </div>
+
+              <div className="date-stack">
+                {dateGroups.map((group) => {
+                  return (
+                    <div className="record-list" key={group.date}>
+                      {group.entries.map((entry) => (
+                        <article className="record-card" key={entry.id}>
+                          <div className="record-header">
+                            <div>
+                              <h3>
+                                {entry.shift} · {entry.lead}
+                              </h3>
+                              <p className="timeline-date">
+                                Lançado em {formatTimestamp(entry.createdAt)}
+                              </p>
+                            </div>
+                            <span className={`status-pill ${statusTone(entry.status)}`}>
+                              {entry.status}
+                            </span>
+                          </div>
+
+                          <div className="record-stats">
+                            <span>{entryPieceCount(entry)} peça(s)</span>
+                            <span>{formatNumber(entryVolume(entry))} m3</span>
+                            <span>{entry.crewMembers.length} no efetivo</span>
+                            <span>Parada: {entry.downtime} min </span>
+                          </div>
+
+                          <div className="piece-chip-list">
+                            {entry.selectedPieces.map((piece) => (
+                              <span className="piece-chip" key={piece.idPeca}>
+                                {piece.codigo} · {piece.obra}
+                              </span>
+                            ))}
+                          </div>
+
+                          <p className="record-note">{entry.note}</p>
+
+                          <div className="record-stats-bottom">
+                            <span>Qualidade: {entry.quality}</span>
+                            <span>Segurança: {entry.safety}</span>
+                            <span>Efetivo: {entry.crewMembers.join(', ')}</span>
+                          </div>
+
+                          <div className="action-box">
+                            <strong>Ação imediata</strong>
+                            <p>{entry.action}</p>
+                          </div>
+
+                          <div className="record-actions">
+                            <NavLink
+                              to={`/formulario?editar=${entry.id}`}
+                              className="secondary-link"
+                            >
+                              Editar registro
+                            </NavLink>
+                            <button
+                              type="button"
+                              className="danger-button"
+                              onClick={() => onDeleteEntry(entry)}
+                            >
+                              Apagar diário
+                            </button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          ) : null}
+        </section>
       </div>
     </main>
   )
 }
 
-function FormLayout(props) {
-  const [searchParams] = useSearchParams()
-  const isEditing = Boolean(searchParams.get('editar'))
 
-  return (
-    <main className="form-screen">
-      <section className="form-screen-header">
-        <div>
-          <p className="eyebrow">Diário de Fábrica</p>
-          <h1>{isEditing ? 'Editar registro' : 'Formulário de produção'}</h1>
-          <p className="form-screen-text">
-            {isEditing
-              ? 'Tela dedicada para corrigir completamente um registro já lançado.'
-              : 'Tela dedicada para celular, sem elementos do dashboard competindo com o preenchimento.'}
-          </p>
-        </div>
-
-        <NavLink to="/dashboard" className="back-link">
-          Voltar ao dashboard
-        </NavLink>
-      </section>
-
-      <div className="form-screen-body">
-        <FormPage {...props} isEditing={isEditing} />
-      </div>
-    </main>
-  )
-}
-
-function AppShell() {
+// ===== DESKTOP: LOGICA E ROTAS =====
+function DesktopAppShell() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const [entries, setEntries] = useState(loadInitialEntries)
@@ -1789,7 +2583,7 @@ function AppShell() {
       <Route
         path="/dashboard"
         element={
-          <DashboardLayout
+          <DesktopDashboardLayout
             entries={entries}
             filters={filters}
             onFilterChange={handleFilterChange}
@@ -1800,7 +2594,7 @@ function AppShell() {
       <Route
         path="/formulario"
         element={
-          <FormLayout
+          <DesktopFormLayout
             form={form}
             onFormChange={handleFormChange}
             onSubmit={handleSubmit}
@@ -1828,10 +2622,534 @@ function AppShell() {
   )
 }
 
+// ===== MOBILE: LOGICA E ROTAS =====
+function MobileAppShell() {
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const [entries, setEntries] = useState(loadInitialEntries)
+  const [form, setForm] = useState(initialForm)
+  const [filters, setFilters] = useState({
+    date: '',
+    sector: 'Todos',
+    shift: 'Todos',
+    status: 'Todos',
+    query: '',
+  })
+  const [availablePieces, setAvailablePieces] = useState([])
+  const [availableWorkers, setAvailableWorkers] = useState([])
+  const [piecesLoading, setPiecesLoading] = useState(true)
+  const [piecesError, setPiecesError] = useState('')
+  const [workersLoading, setWorkersLoading] = useState(true)
+  const [workersError, setWorkersError] = useState('')
+  const [workersSummary, setWorkersSummary] = useState({
+    totalPresentes: 0,
+    totalAtivos: 0,
+  })
+  const [submitError, setSubmitError] = useState('')
+  const [submitSuccess, setSubmitSuccess] = useState('')
+  const [submittingRecord, setSubmittingRecord] = useState(false)
+  const editingEntryId = searchParams.get('editar')
+  const editingEntry = useMemo(
+    () =>
+      editingEntryId
+        ? entries.find((entry) => String(entry.id) === String(editingEntryId))
+        : null,
+    [editingEntryId, entries],
+  )
+
+  useEffect(() => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries))
+  }, [entries])
+
+  useEffect(() => {
+    if (editingEntry) {
+      setForm(entryToForm(editingEntry))
+      setSubmitError('')
+      setSubmitSuccess('')
+      return
+    }
+
+    if (editingEntryId) {
+      setSubmitError('Registro para edição não encontrado.')
+      setSubmitSuccess('')
+      return
+    }
+
+    setForm(initialForm)
+    setSubmitError('')
+  }, [editingEntry, editingEntryId])
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function loadPieces() {
+      try {
+        setPiecesLoading(true)
+        const response = await fetch(API_URL)
+
+        if (!response.ok) {
+          throw new Error(`Falha ao carregar API: ${response.status}`)
+        }
+
+        const payload = await response.json()
+        const todayProgramLabel = getTodayProgramLabel()
+        const nextPieces = Array.isArray(payload.dados)
+          ? payload.dados
+              .map(normalizePiece)
+              .filter(
+                (piece) =>
+                  normalizeStatus(piece.statusApi) === 'programado' &&
+                  normalizeProgramDate(piece.dataProgramada) ===
+                  normalizeProgramDate(todayProgramLabel),
+              )
+          : []
+
+        if (isMounted) {
+          if (nextPieces.length > 0) {
+            setAvailablePieces(nextPieces)
+            setPiecesError('')
+          } else {
+            setAvailablePieces([])
+            setPiecesError(
+              `Nenhuma peça programada para hoje (${todayProgramLabel}) foi encontrada na API.`,
+            )
+          }
+        }
+      } catch {
+        if (isMounted) {
+          setAvailablePieces([])
+          setPiecesError(
+            'Não foi possível atualizar a lista da API agora.',
+          )
+        }
+      } finally {
+        if (isMounted) {
+          setPiecesLoading(false)
+        }
+      }
+    }
+
+    loadPieces()
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function loadWorkers() {
+      try {
+        setWorkersLoading(true)
+        const response = await fetch(WORKFORCE_API_URL)
+
+        if (!response.ok) {
+          const payload = await response.json().catch(() => null)
+          throw new Error(payload?.error ?? `Falha ao carregar efetivo (${response.status})`)
+        }
+
+        const payload = await response.json()
+        const nextWorkers = Array.isArray(payload.presentesHoje)
+          ? payload.presentesHoje.map(normalizeWorker)
+          : []
+
+        if (isMounted) {
+          setAvailableWorkers(nextWorkers)
+          setWorkersSummary({
+            totalPresentes: Number(payload.totalPresentes) || nextWorkers.length,
+            totalAtivos: Number(payload.totalAtivos) || 0,
+          })
+          setWorkersError('')
+        }
+      } catch (error) {
+        if (isMounted) {
+          setAvailableWorkers([])
+          setWorkersSummary({
+            totalPresentes: 0,
+            totalAtivos: 0,
+          })
+          setWorkersError(
+            error instanceof Error
+              ? error.message
+              : 'Não foi possível carregar o efetivo da RHID.',
+          )
+        }
+      } finally {
+        if (isMounted) {
+          setWorkersLoading(false)
+        }
+      }
+    }
+
+    loadWorkers()
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  function handleFormChange(event) {
+    const { name, value } = event.target
+    setSubmitError('')
+    setSubmitSuccess('')
+    setForm((current) => ({ ...current, [name]: value }))
+  }
+
+  function handleFilterChange(event) {
+    const { name, value } = event.target
+    setFilters((current) => ({ ...current, [name]: value }))
+  }
+
+  function handleTogglePiece(piece) {
+    setSubmitError('')
+    setSubmitSuccess('')
+    setForm((current) => {
+      const exists = current.selectedPieces.some(
+        (selected) => selected.idPeca === piece.idPeca,
+      )
+
+      return {
+        ...current,
+        selectedPieces: exists
+          ? current.selectedPieces.filter(
+              (selected) => selected.idPeca !== piece.idPeca,
+            )
+          : [...current.selectedPieces, piece],
+      }
+    })
+  }
+
+  function handleToggleCrewMember(member) {
+    setSubmitError('')
+    setSubmitSuccess('')
+    setForm((current) => {
+      return {
+        ...current,
+        crewMembers: current.crewMembers.includes(member)
+          ? current.crewMembers.filter((item) => item !== member)
+          : [...current.crewMembers, member],
+      }
+    })
+  }
+
+  function handleRemoveCrewMember(member) {
+    setSubmitSuccess('')
+    setForm((current) => ({
+      ...current,
+      crewMembers: current.crewMembers.filter((item) => item !== member),
+    }))
+  }
+
+  function handleAddPhotos(event) {
+    const files = Array.from(event.target.files ?? [])
+
+    if (files.length === 0) {
+      return
+    }
+
+    setSubmitError('')
+    setSubmitSuccess('')
+    setForm((current) => ({
+      ...current,
+      newPhotos: [
+        ...current.newPhotos,
+        ...files.map((file) => ({
+          localId: crypto.randomUUID(),
+          file,
+          previewUrl: URL.createObjectURL(file),
+          fileName: file.name,
+          sizeBytes: file.size,
+        })),
+      ],
+    }))
+
+    event.target.value = ''
+  }
+
+  function handleRemoveExistingPhoto(photo) {
+    setSubmitSuccess('')
+    setForm((current) => ({
+      ...current,
+      existingPhotos: current.existingPhotos.filter((item) => item.id !== photo.id),
+      removedPhotoPaths: photo.storagePath
+        ? [...current.removedPhotoPaths, photo.storagePath]
+        : current.removedPhotoPaths,
+    }))
+  }
+
+  function handleRemoveNewPhoto(localId) {
+    setSubmitSuccess('')
+    setForm((current) => {
+      const target = current.newPhotos.find((photo) => photo.localId === localId)
+
+      if (target) {
+        URL.revokeObjectURL(target.previewUrl)
+      }
+
+      return {
+        ...current,
+        newPhotos: current.newPhotos.filter((photo) => photo.localId !== localId),
+      }
+    })
+  }
+
+  function revokeNewPhotoPreviews(photos) {
+    for (const photo of photos) {
+      URL.revokeObjectURL(photo.previewUrl)
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      revokeNewPhotoPreviews(form.newPhotos)
+    }
+  }, [form.newPhotos])
+
+  async function handleDeleteEntry(entry) {
+    const confirmed = window.confirm(
+      `Apagar o diário de ${entry.lead} em ${formatDate(entry.date)}? Esta ação não pode ser desfeita.`,
+    )
+
+    if (!confirmed) {
+      return
+    }
+
+    try {
+      if (!isUuid(entry.id)) {
+        setEntries((current) =>
+          current.filter((currentEntry) => currentEntry.id !== entry.id),
+        )
+
+        if (editingEntry && editingEntry.id === entry.id) {
+          navigate('/dashboard')
+        }
+
+        return
+      }
+
+      const response = await fetch(`${RECORDS_API_URL}/${entry.id}`, {
+        method: 'DELETE',
+      })
+
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null)
+        throw new Error(payload?.error ?? `Falha ao apagar registro (${response.status})`)
+      }
+
+      setEntries((current) =>
+        current.filter((currentEntry) => currentEntry.id !== entry.id),
+      )
+
+      if (editingEntry && editingEntry.id === entry.id) {
+        navigate('/dashboard')
+      }
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível apagar o registro.',
+      )
+      setSubmitSuccess('')
+    }
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+
+    if (form.selectedPieces.length === 0) {
+      setSubmitError('Selecione ao menos uma peça da API antes de salvar.')
+      setSubmitSuccess('')
+      return
+    }
+
+    if (form.crewMembers.length === 0) {
+      setSubmitError('Informe pelo menos uma pessoa no efetivo participante.')
+      setSubmitSuccess('')
+      return
+    }
+
+    setSubmittingRecord(true)
+
+    const isPersistedEntry = editingEntry ? isUuid(editingEntry.id) : false
+    const draftEntry = {
+      id: editingEntry?.id ?? Date.now(),
+      date: form.date,
+      shift: form.shift,
+      sector: form.sector,
+      lead: form.lead.trim(),
+      downtime: Number(form.downtime),
+      status: form.status,
+      safety: form.safety,
+      quality: form.quality,
+      note: form.note.trim(),
+      action: form.action.trim(),
+      crewMembers: form.crewMembers,
+      selectedPieces: form.selectedPieces,
+      photos: form.existingPhotos,
+      createdAt: editingEntry?.createdAt ?? new Date().toISOString(),
+    }
+
+    try {
+      const formData = new FormData()
+      formData.append(
+        'payload',
+        JSON.stringify({
+          ...draftEntry,
+          removedPhotoPaths: form.removedPhotoPaths,
+        }),
+      )
+
+      for (const photo of form.newPhotos) {
+        formData.append('photos', photo.file)
+      }
+
+      const response = await fetch(
+        editingEntry && isPersistedEntry
+          ? `${RECORDS_API_URL}/${editingEntry.id}`
+          : RECORDS_API_URL,
+        {
+          method: editingEntry && isPersistedEntry ? 'PUT' : 'POST',
+          body: formData,
+        },
+      )
+
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null)
+        throw new Error(payload?.error ?? `Falha ao salvar registro (${response.status})`)
+      }
+
+      const payload = await response.json().catch(() => null)
+      const persistedEntry = {
+        ...draftEntry,
+        id: payload?.id ?? draftEntry.id,
+        photos: Array.isArray(payload?.photos)
+          ? payload.photos.map(normalizeSavedPhoto).filter(Boolean)
+          : draftEntry.photos,
+      }
+
+      setEntries((current) =>
+        editingEntry
+          ? current.map((entry) =>
+              entry.id === editingEntry.id ? persistedEntry : entry,
+            )
+          : [persistedEntry, ...current],
+      )
+      setSubmitError('')
+      setSubmitSuccess(
+        editingEntry
+          ? 'Registro atualizado com sucesso.'
+          : 'Formulário enviado com sucesso.',
+      )
+
+      if (editingEntry) {
+        revokeNewPhotoPreviews(form.newPhotos)
+        navigate('/dashboard')
+      } else {
+        revokeNewPhotoPreviews(form.newPhotos)
+        setForm({
+          ...initialForm,
+          date: form.date,
+          shift: form.shift,
+          sector: form.sector,
+        })
+      }
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível salvar o registro no banco.',
+      )
+      setSubmitSuccess('')
+    } finally {
+      setSubmittingRecord(false)
+    }
+  }
+
+  return (
+    <Routes>
+      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+      <Route
+        path="/dashboard"
+        element={
+          <MobileDashboardLayout
+            entries={entries}
+            filters={filters}
+            onFilterChange={handleFilterChange}
+            onDeleteEntry={handleDeleteEntry}
+          />
+        }
+      />
+      <Route
+        path="/formulario"
+        element={
+          <MobileFormPage
+            form={form}
+            onFormChange={handleFormChange}
+            onSubmit={handleSubmit}
+            availablePieces={availablePieces}
+            availableWorkers={availableWorkers}
+            piecesLoading={piecesLoading}
+            piecesError={piecesError}
+            workersLoading={workersLoading}
+            workersError={workersError}
+            workersSummary={workersSummary}
+            onTogglePiece={handleTogglePiece}
+            onToggleCrewMember={handleToggleCrewMember}
+            onRemoveCrewMember={handleRemoveCrewMember}
+            onAddPhotos={handleAddPhotos}
+            onRemoveExistingPhoto={handleRemoveExistingPhoto}
+            onRemoveNewPhoto={handleRemoveNewPhoto}
+            submitError={submitError}
+            submitSuccess={submitSuccess}
+            submittingRecord={submittingRecord}
+            isEditing={Boolean(editingEntryId)}
+          />
+        }
+      />
+    </Routes>
+  )
+}
+
+
+// ===== SELETOR DE MODO E APP RAIZ =====
+function AppModeRouter() {
+  const [isMobile, setIsMobile] = useState(() =>
+    window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`).matches,
+  )
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia(
+      `(max-width: ${MOBILE_BREAKPOINT}px)`,
+    )
+    const handleViewportChange = (event) => {
+      setIsMobile(event.matches)
+    }
+
+    setIsMobile(mediaQuery.matches)
+
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleViewportChange)
+
+      return () => {
+        mediaQuery.removeEventListener('change', handleViewportChange)
+      }
+    }
+
+    mediaQuery.addListener(handleViewportChange)
+
+    return () => {
+      mediaQuery.removeListener(handleViewportChange)
+    }
+  }, [])
+
+  return isMobile ? <MobileAppShell /> : <DesktopAppShell />
+}
+
 function App() {
   return (
     <BrowserRouter>
-      <AppShell />
+      <AppModeRouter />
     </BrowserRouter>
   )
 }
