@@ -3126,8 +3126,6 @@ function AppModeRouter() {
       setIsMobile(event.matches)
     }
 
-    setIsMobile(mediaQuery.matches)
-
     if (typeof mediaQuery.addEventListener === 'function') {
       mediaQuery.addEventListener('change', handleViewportChange)
 
