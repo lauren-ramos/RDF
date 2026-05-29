@@ -12,7 +12,15 @@ import { ChevronDown, ChevronRight, ChevronUp, CirclePlus, Funnel } from 'lucide
 import './App.css'
 
 const STORAGE_KEY = 'diario-fabrica-registros'
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+const localHostnames = new Set(['localhost', '127.0.0.1'])
+const runtimeHostname =
+  typeof window !== 'undefined' ? window.location.hostname : ''
+const defaultLocalApiBaseUrl = localHostnames.has(runtimeHostname)
+  ? 'http://127.0.0.1:3001'
+  : ''
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ?? defaultLocalApiBaseUrl
+).replace(/\/+$/, '')
 const buildApiUrl = (path) => `${API_BASE_URL}${path}`
 const API_URL = buildApiUrl('/api/pecas')
 const WORKFORCE_API_URL = buildApiUrl('/api/efetivo')
