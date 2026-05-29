@@ -676,7 +676,14 @@ async function replaceRegistroEfetivo(supabase, registroId, crewMembers) {
 
 const app = express()
 
-app.use(cors())
+app.use(
+  cors({
+    origin: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  }),
+)
+app.options('/{*path}', cors())
 app.use(express.json())
 
 app.get('/api/health', (_request, response) => {
