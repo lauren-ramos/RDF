@@ -8,6 +8,7 @@ import {
   useNavigate,
   useSearchParams,
 } from 'react-router-dom'
+import { ChevronDown, ChevronRight, ChevronUp, CirclePlus, Funnel } from 'lucide-react'
 import './App.css'
 
 const STORAGE_KEY = 'diario-fabrica-registros'
@@ -20,58 +21,10 @@ const MOBILE_BREAKPOINT = 720
 
 const sectorOrder = [
   'Armação',
+  'Acabamento',
+  'Concreto',
   'Corte e Dobra',
   'Forma',
-  'Concreto',
-  'Acabamento',
-]
-
-const fallbackPieces = [
-  {
-    idPeca: 1773056889307,
-    obra: 'ADMINISTRATIVO CASSOL',
-    sigla: 'ADMC',
-    codigo: 'PH-051',
-    produto: 'PAINEL',
-    secao: '12X131',
-    descricao: 'ADMC PH-051(12X131X0.99)',
-    quantidade: 1,
-    volume: 0.16,
-    setorApi: 'CONCRETAGEM',
-    statusApi: 'Fabricada',
-    dataProgramada: '09/mar',
-    formaSubdivisao: 'BIANCHI AZL - C',
-  },
-  {
-    idPeca: 1773056889299,
-    obra: 'ADMINISTRATIVO CASSOL',
-    sigla: 'ADMC',
-    codigo: 'MA-001',
-    produto: 'CONTENCAO',
-    secao: '100X124',
-    descricao: 'ADMC MA-001(100X124X7.01)',
-    quantidade: 1,
-    volume: 2.04,
-    setorApi: 'CONCRETAGEM',
-    statusApi: 'Fabricada',
-    dataProgramada: '09/mar',
-    formaSubdivisao: 'PISO POLIDO 2 - A',
-  },
-  {
-    idPeca: 1773059617258,
-    obra: 'ADMINISTRATIVO CASSOL',
-    sigla: 'ADMC',
-    codigo: 'PP-036',
-    produto: 'PILAR',
-    secao: '40X60',
-    descricao: 'ADMC PP-036(40X60X11.75)',
-    quantidade: 1,
-    volume: 2.82,
-    setorApi: 'CONCRETAGEM',
-    statusApi: 'Fabricada',
-    dataProgramada: '09/mar',
-    formaSubdivisao: 'EPOXI - A',
-  },
 ]
 
 const initialForm = {
@@ -91,43 +44,6 @@ const initialForm = {
   newPhotos: [],
   removedPhotoPaths: [],
 }
-
-const sampleEntries = [
-  {
-    id: 1,
-    date: '2026-03-16',
-    shift: 'Turno A',
-    sector: 'Concreto',
-    lead: 'Marina Costa',
-    downtime: 18,
-    status: 'Concluído',
-    safety: 'Sem ocorrências',
-    quality: 'Dentro do padrão',
-    note: 'Lote finalizado com ajuste pontual na troca de pista.',
-    action: 'Manter conferência de ferragens antes da concretagem.',
-    crewMembers: ['Marina Costa', 'Jonas', 'Diego'],
-    selectedPieces: [fallbackPieces[0], fallbackPieces[1]],
-    photos: [],
-    createdAt: '2026-03-16T08:25:00',
-  },
-  {
-    id: 2,
-    date: '2026-03-16',
-    shift: 'Turno B',
-    sector: 'Forma',
-    lead: 'Paulo Vieira',
-    downtime: 42,
-    status: 'Atenção',
-    safety: 'Sem ocorrências',
-    quality: 'Revisão solicitada',
-    note: 'Necessário retrabalho de alinhamento antes da liberação.',
-    action: 'Revisar gabarito e validar novamente com qualidade.',
-    crewMembers: ['Paulo Vieira', 'Ruan', 'Carlos', 'Neto'],
-    selectedPieces: [fallbackPieces[2]],
-    photos: [],
-    createdAt: '2026-03-16T14:10:00',
-  },
-]
 
 function getTodayProgramLabel() {
   const now = new Date()
@@ -337,25 +253,47 @@ function isUuid(value) {
   )
 }
 
-function loadInitialEntries() {
+function loadStoredEntries() {
   const saved = window.localStorage.getItem(STORAGE_KEY)
 
   if (!saved) {
-    return sampleEntries
+    return []
   }
 
   try {
     const parsed = JSON.parse(saved)
 
     if (!Array.isArray(parsed)) {
-      return sampleEntries
+      return []
     }
 
     return parsed.map(normalizeSavedEntry)
   } catch {
-    return sampleEntries
+    return []
   }
 }
+
+async function loadEntriesFromDatabase() {
+  const response = await fetch(RECORDS_API_URL)
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    throw new Error(payload?.error ?? `Falha ao carregar registros (${response.status})`)
+  }
+
+  const payload = await response.json().catch(() => null)
+  const rawEntries = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.registros)
+      ? payload.registros
+      : Array.isArray(payload?.data)
+        ? payload.data
+        : []
+
+  return rawEntries.map(normalizeSavedEntry)
+}
+
+
 
 function formatDate(date) {
   return new Intl.DateTimeFormat('pt-BR', {
@@ -493,192 +431,220 @@ function buildDateGroups(entries) {
     }))
 }
 
-// ===== DESKTOP: COMPONENTES DE INTERFACE =====
-function DesktopSidebar({ entries }) {
-  const openItems = entries.filter(
-    (entry) => normalizeStatus(entry.status) !== 'concluido',
-  ).length
-
-  return (
-    <aside className="sidebar">
-      <div className="sidebar-brand">
-        <div className="title-inline">
-          <p className="eyebrow">Diário de Fábrica</p>
-          <h1>Chão de fábrica</h1>
-        </div>
-        <p className="sidebar-text">
-          Selecione setor, equipe e peças planejadas para montar o diário da
-          operação.
-        </p>
-      </div>
-
-      <nav className="sidebar-nav" aria-label="Navegação principal">
-        <NavLink
-          to="/dashboard"
-          className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-        >
-          <span className="nav-index">01</span>
-          <div>
-            <span className="nav-title">Dashboard</span>
-            <small>Blocos por setor e datas</small>
-          </div>
-        </NavLink>
-
-        <NavLink
-          to="/formulario"
-          className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-        >
-          <span className="nav-index">02</span>
-          <div>
-            <span className="nav-title">Novo formulário</span>
-            <small>Selecionar peças e efetivo</small>
-          </div>
-        </NavLink>
-      </nav>
-
-      <div className="sidebar-summary">
-        <span>Registros em acompanhamento</span>
-        <strong>{openItems}</strong>
-        <small>{entries.length} registros totais no painel</small>
-      </div>
-    </aside>
-  )
-}
-
-function Hero({ totalPieces, totalVolume, totalCrew, attentionCount }) {
-  return (
-    <section className="hero-panel">
-      <div className="hero-copy">
-        <div className="hero-stripe" />
-        <p className="eyebrow">Painel setorial</p>
-        <h2>Operação organizada por setor, peças executadas e equipe alocada.</h2>
-        <p className="hero-text">
-          Cada bloco resume o que entrou no diário e abre os registros por data
-          com peças, efetivo, qualidade e segurança.
-        </p>
-      </div>
-
-      <div className="hero-kpis">
-        <article className="metric-card">
-          <span>Peças registradas</span>
-          <strong>{totalPieces}</strong>
-          <small>{formatNumber(totalVolume)} m3 vinculados aos lançamentos</small>
-        </article>
-        <article className="metric-card">
-          <span>Efetivo mobilizado</span>
-          <strong>{totalCrew}</strong>
-          <small>Pessoas diferentes envolvidas nos registros</small>
-        </article>
-        <article className="metric-card alert">
-          <span>Pontos de atenção</span>
-          <strong>{attentionCount}</strong>
-          <small>Registros fora do status concluído</small>
-        </article>
-      </div>
-    </section>
-  )
-}
-
 function DesktopDashboardPage({ entries, filters, onFilterChange, onDeleteEntry }) {
   const filteredEntries = filterEntries(entries, filters)
   const sectorGroups = buildSectorGroups(filteredEntries)
   const [selectedSectorState, setSelectedSectorState] = useState('')
   const [expandedDates, setExpandedDates] = useState({})
+  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false)
 
-  const selectedSector = sectorGroups.some(
-    (group) => group.sector === selectedSectorState,
-  )
-    ? selectedSectorState
-    : (sectorGroups[0]?.sector ?? '')
-
-  const activeSector = sectorGroups.find((group) => group.sector === selectedSector)
+  const selectedSector = selectedSectorState
+  const isAllSectorsSelected = selectedSector === ''
+  const activeSector = isAllSectorsSelected
+    ? null
+    : sectorGroups.find((group) => group.sector === selectedSector)
   const dateGroups = activeSector ? buildDateGroups(activeSector.entries) : []
+  const summaryEntries = isAllSectorsSelected
+    ? filteredEntries
+    : activeSector
+      ? activeSector.entries
+      : []
 
-  const totalPieces = filteredEntries.reduce(
+  const totalPieces = summaryEntries.reduce(
     (sum, entry) => sum + entryPieceCount(entry),
     0,
   )
-  const totalVolume = filteredEntries.reduce(
+  const totalVolume = summaryEntries.reduce(
     (sum, entry) => sum + entryVolume(entry),
     0,
   )
   const totalCrew = new Set(
-    filteredEntries.flatMap((entry) => entry.crewMembers),
+    summaryEntries.flatMap((entry) => entry.crewMembers),
   ).size
-  const attentionCount = filteredEntries.filter(
+  const attentionCount = summaryEntries.filter(
     (entry) => normalizeStatus(entry.status) !== 'concluido',
   ).length
+  const openItems = attentionCount
+  const totalSummaryRecords = summaryEntries.length
 
   function toggleDate(date) {
+    const dateKey = activeSector ? `${activeSector.sector}-${date}` : date
     setExpandedDates((current) => ({
       ...current,
-      [date]: !current[date],
+      [dateKey]: !current[dateKey],
+    }))
+  }
+
+  function openFilterModal() {
+    setIsFilterModalOpen(true)
+  }
+
+  function closeFilterModal() {
+    setIsFilterModalOpen(false)
+  }
+
+  function handleSelectSectorFromChip(sector) {
+    setSelectedSectorState(sector)
+
+    const targetGroup = sectorGroups.find((group) => group.sector === sector)
+    if (!targetGroup) {
+      return
+    }
+
+    const targetDates = buildDateGroups(targetGroup.entries).map((group) => group.date)
+    setExpandedDates((current) => {
+      const next = { ...current }
+      for (const date of targetDates) {
+        next[`${sector}-${date}`] = false
+      }
+      return next
+    })
+  }
+
+  function handleSelectSectorFromSummary(group) {
+    setSelectedSectorState(group.sector)
+    const firstDate = buildDateGroups(group.entries)[0]?.date
+
+    if (!firstDate) {
+      return
+    }
+
+    const firstDateKey = `${group.sector}-${firstDate}`
+    setExpandedDates((current) => ({
+      ...current,
+      [firstDateKey]: true,
     }))
   }
 
   return (
-    <>
-      <Hero
-        totalPieces={totalPieces}
-        totalVolume={totalVolume}
-        totalCrew={totalCrew}
-        attentionCount={attentionCount}
-      />
+    <main className="app-layout dashboard-layout mockup-dashboard">
+      <section className="mockup-shell">
+        <header className="mockup-header">
+          <h1>Diário de Fábrica</h1>
+          <div className="mockup-header-line" />
+        </header>
 
-      <section className="panel control-panel">
-        <div className="panel-heading compact">
-          <div>
-            <p className="panel-kicker">Filtro operacional</p>
-            <h2>Leitura do painel</h2>
+        <section className="mockup-sensory-card">
+          <h3>Painel sensorial</h3>
+          <div className="mockup-sensory-stats">
+            <h2>Operação organizada por setor, peças executadas e equipe alocada.</h2>
+            <p>Cada bloco resume o que entrou no diário e abre os registros por data com peças, efetivo, qualidade e segurança.</p>
           </div>
-          <span className="panel-badge">
-            {filteredEntries.length} registros filtrados · {formatNumber(totalVolume)} m3
-          </span>
-        </div>
+        </section>
 
-        <div className="filters">
-          <label className="filter-field">
-            <span>Data</span>
-            <input
-              type="date"
-              name="date"
-              value={filters.date}
-              onChange={onFilterChange}
-            />
+        <section className="mockup-filter-row">
+          <label className="mockup-filter-card">
+              <span>Peças registradas</span>
+              <strong>{totalPieces}</strong>
+              <small>{formatNumber(totalVolume)} m3 vinculados aos lançamentos</small>
           </label>
 
-          <label className="filter-field">
-            <span>Setor</span>
-            <select name="sector" value={filters.sector} onChange={onFilterChange}>
-              <option>Todos</option>
-              {sectorOrder.map((sector) => (
-                <option key={sector}>{sector}</option>
-              ))}
-            </select>
+          <label className="mockup-filter-card">
+            <span>Efetivo mobilizado</span>
+            <strong>{totalCrew}</strong>
+            <small>Pessoas diferentes envolvidas nos registros</small>
+          </label>
+          <label className="mockup-filter-card">
+            <span>Registros em acompanhamento</span>
+            <strong>{openItems}</strong>
+            <small>{totalSummaryRecords} registros totais no painel</small>
           </label>
 
-          <label className="filter-field">
-            <span>Turno</span>
-            <select name="shift" value={filters.shift} onChange={onFilterChange}>
-              <option>Todos</option>
-              <option>Turno A</option>
-              <option>Turno B</option>
-              <option>Turno C</option>
-            </select>
+          <label className="mockup-filter-card-attention">
+            <span>Pontos de atenção</span>
+            <strong>{attentionCount}</strong>
+            <small>Registros fora do status concluído</small>
           </label>
 
-          <label className="filter-field">
-            <span>Status</span>
-            <select name="status" value={filters.status} onChange={onFilterChange}>
-              <option>Todos</option>
-              <option>Concluído</option>
-              <option>Em andamento</option>
-              <option>Atenção</option>
-              <option>Parado</option>
-            </select>
-          </label>
+        </section>
 
-          <label className="filter-field filter-search">
+        <section className="mockup-operations">
+          <div className="mockup-operations-head">
+            <div className="mockup-title-wrap">
+              <h2>Blocos Operacionais</h2>
+              <span className="mockup-title-underline" />
+            </div>
+            <div className="mockup-head-actions">
+              <NavLink to="/formulario" className="mockup-new-entry">
+                <CirclePlus size={16} strokeWidth={2.2} />
+                Novo registro
+              </NavLink>
+              <button
+                type="button"
+                className="mockup-filter-button"
+                onClick={openFilterModal}
+                aria-label="Abrir filtros"
+              >
+                <Funnel className="mockup-filter-icon" size={20} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {isFilterModalOpen ? (
+            <div className="mockup-filter-overlay" onClick={closeFilterModal}>
+              <div
+                className="mockup-filter-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Filtros do painel"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div className="mockup-filter-modal-header">
+                  <h3>Filtros</h3>
+                  <button type="button" className="mockup-filter-close" onClick={closeFilterModal}>
+                    Fechar
+                  </button>
+                </div>
+
+                <div className="mockup-filter-grid">
+                  <label className="filter-field">
+                    <span>Data</span>
+                    <input
+                      type="date"
+                      name="date"
+                      value={filters.date}
+                      onChange={onFilterChange}
+                    />
+                  </label>
+
+                  <label className="filter-field">
+                    <span>Setor</span>
+                    <select name="sector" value={filters.sector} onChange={onFilterChange}>
+                      <option>Todos</option>
+                      {sectorOrder.map((sector) => (
+                        <option key={sector}>{sector}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="filter-field">
+                    <span>Turno</span>
+                    <select name="shift" value={filters.shift} onChange={onFilterChange}>
+                      <option>Todos</option>
+                      <option>Turno A</option>
+                      <option>Turno B</option>
+                      <option>Turno C</option>
+                    </select>
+                  </label>
+
+                  <label className="filter-field">
+                    <span>Status</span>
+                    <select name="status" value={filters.status} onChange={onFilterChange}>
+                      <option>Todos</option>
+                      <option>Concluído</option>
+                      <option>Em andamento</option>
+                      <option>Atenção</option>
+                      <option>Parado</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          
+
+          <label className="mockup-search-field">
             <span>Busca</span>
             <input
               type="search"
@@ -688,114 +654,142 @@ function DesktopDashboardPage({ entries, filters, onFilterChange, onDeleteEntry 
               placeholder="Buscar por setor, líder, peça ou obra"
             />
           </label>
-        </div>
-      </section>
 
-      <section className="dashboard-grid">
-        <div className="sector-board">
-          <div className="section-heading">
-            <p className="panel-kicker">Mapa por setor</p>
-            <h2>Blocos operacionais</h2>
-          </div>
-
-          <div className="sector-grid">
-            {sectorGroups.map((group) => (
+          <div className="mockup-chip-row" role="tablist" aria-label="Setores">
+            <button
+              type="button"
+              className={`mockup-chip ${isAllSectorsSelected ? 'active' : ''}`}
+              onClick={() => setSelectedSectorState('')}
+            >
+              Tudo
+            </button>
+            {sectorOrder.map((sector) => (
               <button
-                key={group.sector}
+                key={sector}
                 type="button"
-                className={`sector-card ${
-                  selectedSector === group.sector ? 'active' : ''
-                }`}
-                onClick={() => setSelectedSectorState(group.sector)}
+                className={`mockup-chip ${selectedSector === sector ? 'active' : ''}`}
+                onClick={() => handleSelectSectorFromChip(sector)}
               >
-                <div className="sector-card-top">
-                  <span className="sector-name">{group.sector}</span>
-                  <span
-                    className={`status-pill ${
-                      group.alerts > 0 ? 'atencao' : 'concluido'
-                    }`}
-                  >
-                    {group.alerts > 0 ? `${group.alerts} alerta(s)` : 'Estável'}
-                  </span>
-                </div>
-
-                <strong>{group.entries.length}</strong>
-                <p>Registros vinculados ao setor</p>
-
-                <div className="sector-meta">
-                  <span>{group.pieceCount} peça(s)</span>
-                  <span>{formatNumber(group.volume)} m3</span>
-                  <span>{group.crewCount} no efetivo</span>
-                </div>
-
-                <div className="sector-meta">
-                  <span>{group.entries.length} registro(s)</span>
-                  <span>{group.downtime} min parada</span>
-                </div>
-
-                <small>Atualizado em {formatTimestamp(group.lastCreatedAt)}</small>
+                {sector}
               </button>
             ))}
+            <ChevronRight className="mockup-chip-next" size={34} strokeWidth={2.6} aria-hidden="true" />
           </div>
-        </div>
 
-        <section className="panel sector-detail">
-          <div className="panel-heading compact">
-            <div>
-              <p className="panel-kicker">Detalhe do setor</p>
-              <h2>{activeSector ? activeSector.sector : 'Sem resultados'}</h2>
+          {isAllSectorsSelected ? (
+            <div className="mockup-track">
+              {sectorGroups.map((group) => (
+                <article
+                  className="mockup-sector-summary"
+                  key={group.sector}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleSelectSectorFromSummary(group)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      handleSelectSectorFromSummary(group)
+                    }
+                  }}
+                >
+                  <div className="mockup-sector-summary-top">
+                    <h3>{group.sector}</h3>
+                    <span
+                      className={`mockup-alert-pill ${group.alerts > 0 ? 'atencao' : 'ok'}`}
+                    >
+                      {group.alerts > 0 ? `${group.alerts} alerta(s)` : 'Estável'}
+                    </span>
+                  </div>
+
+                  <strong>{group.entries.length}</strong>
+                  <p className="mockup-sector-summary-copy">Registros vinculados ao setor</p>
+
+                  <div className="mockup-sector-summary-meta">
+                    <span>{group.pieceCount} peça(s)</span>
+                    <span>{formatNumber(group.volume)} m3</span>
+                    <span>{group.crewCount} no efetivo</span>
+                  </div>
+
+                  <div className="mockup-sector-summary-meta">
+                    <span>{group.entries.length} registro(s)</span>
+                    <span>{group.downtime} min parada</span>
+                  </div>
+
+                  <small>Atualizado em {formatTimestamp(group.lastCreatedAt)}</small>
+                </article>
+              ))}
             </div>
-            {activeSector ? (
-              <span className="panel-badge">{dateGroups.length} data(s)</span>
-            ) : null}
-          </div>
+          ) : activeSector ? (
+            <section className="mockup-sector-detail">
+              <div className="mockup-sector-detail-head">
+                <div>
+                  <p className="mockup-sector-kicker">Detalhe do setor</p>
+                  <h3>{activeSector.sector}</h3>
+                </div>
+                <span className="mockup-sector-badge">{dateGroups.length} data(s)</span>
+              </div>
 
-          {activeSector ? (
-            <div className="date-stack">
+              <div className="mockup-track">
               {dateGroups.map((group) => {
-                const isExpanded =
-                  expandedDates[group.date] ?? group.date === dateGroups[0]?.date
+                const dateKey = activeSector
+                  ? `${activeSector.sector}-${group.date}`
+                  : group.date
+                const isExpanded = expandedDates[dateKey] ?? false
+
+                const groupPieces = group.entries.reduce(
+                  (sum, entry) => sum + entryPieceCount(entry),
+                  0,
+                )
+                const groupVolume = group.entries.reduce(
+                  (sum, entry) => sum + entryVolume(entry),
+                  0,
+                )
+                const groupCrew = new Set(
+                  group.entries.flatMap((entry) => entry.crewMembers),
+                ).size
 
                 return (
-                  <section className="date-group" key={group.date}>
+                  <article className="mockup-operation-card" key={group.date}>
                     <button
                       type="button"
-                      className="date-toggle"
+                      className="mockup-card-toggle"
                       onClick={() => toggleDate(group.date)}
                     >
-                      <div>
-                        <p className="timeline-date">{formatDate(group.date)}</p>
-                        <strong>{group.entries.length} registro(s)</strong>
-                      </div>
-                      <span className="date-toggle-indicator">
+                      <h3>{formatDate(group.date)}</h3>
+                      <span className="mockup-card-toggle-icon">
+                        {isExpanded ? (
+                          <ChevronUp size={18} strokeWidth={2.4} aria-hidden="true" />
+                        ) : (
+                          <ChevronDown size={18} strokeWidth={2.4} aria-hidden="true" />
+                        )}
                         {isExpanded ? 'Fechar' : 'Abrir'}
                       </span>
                     </button>
 
+                    <p>{group.entries.length} registro(s)</p>
+                    <p>{groupPieces} peça(s)</p>
+                    <p>{formatNumber(groupVolume)} m3</p>
+                    <p>{groupCrew} no efetivo</p>
+
                     {isExpanded ? (
-                      <div className="record-list">
+                      <div className="mockup-card-expanded">
                         {group.entries.map((entry) => (
-                          <article className="record-card" key={entry.id}>
-                            <div className="record-header">
-                              <div>
-                                <h3>
-                                  {entry.shift} · {entry.lead}
-                                </h3>
-                                <p className="timeline-date">
-                                  Lançado em {formatTimestamp(entry.createdAt)}
-                                </p>
-                              </div>
+                          <div className="mockup-entry" key={entry.id}>
+                            <div className="mockup-entry-top">
+                              <strong>
+                                {entry.shift} · {entry.lead}
+                              </strong>
                               <span className={`status-pill ${statusTone(entry.status)}`}>
                                 {entry.status}
                               </span>
                             </div>
-
-                            <div className="record-stats">
-                              <span>{entryPieceCount(entry)} peça(s)</span>
-                              <span>{formatNumber(entryVolume(entry))} m3</span>
-                              <span>{entry.crewMembers.length} no efetivo</span>
-                              <span>Parada: {entry.downtime} min</span>
-                            </div>
+                            <p className="mockup-entry-time">
+                              Lançado em {formatTimestamp(entry.createdAt)}
+                            </p>
+                            <small>
+                              {entryPieceCount(entry)} peça(s) ·{' '}
+                              {formatNumber(entryVolume(entry))} m3 · Parada {entry.downtime} min
+                            </small>
 
                             <div className="piece-chip-list">
                               {entry.selectedPieces.map((piece) => (
@@ -804,26 +798,6 @@ function DesktopDashboardPage({ entries, filters, onFilterChange, onDeleteEntry 
                                 </span>
                               ))}
                             </div>
-
-                            {entry.photos?.length > 0 ? (
-                              <div className="record-photo-strip">
-                                {entry.photos.map((photo) => (
-                                  <a
-                                    key={photo.id}
-                                    href={photo.publicUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="record-photo-link"
-                                  >
-                                    <img
-                                      className="record-photo-thumb"
-                                      src={photo.publicUrl}
-                                      alt={photo.fileName}
-                                    />
-                                  </a>
-                                ))}
-                              </div>
-                            ) : null}
 
                             <p className="record-note">{entry.note}</p>
 
@@ -837,38 +811,40 @@ function DesktopDashboardPage({ entries, filters, onFilterChange, onDeleteEntry 
                               <strong>Ação imediata</strong>
                               <p>{entry.action}</p>
                             </div>
-
                             <div className="record-actions">
                               <NavLink
                                 to={`/formulario?editar=${entry.id}`}
                                 className="secondary-link"
                               >
-                                Editar registro
+                                Editar
                               </NavLink>
                               <button
                                 type="button"
                                 className="danger-button"
                                 onClick={() => onDeleteEntry(entry)}
                               >
-                                Apagar diário
+                                Apagar
                               </button>
                             </div>
-                          </article>
+                          </div>
                         ))}
                       </div>
                     ) : null}
-                  </section>
+                  </article>
                 )
               })}
-            </div>
+              </div>
+            </section>
           ) : (
             <div className="empty-state">
               <p>Nenhum registro encontrado com os filtros atuais.</p>
             </div>
           )}
+
+          
         </section>
       </section>
-    </>
+    </main>
   )
 }
 
@@ -1208,8 +1184,9 @@ function DesktopFormPage({
             </div>
           </section>
 
-          <label className="full-width">
-            Observação
+          <label className="full-width selector-panel">
+            <p className="panel-kicker">Observação</p>
+            
             <textarea
               name="note"
               value={form.note}
@@ -1220,8 +1197,8 @@ function DesktopFormPage({
             />
           </label>
 
-          <label className="full-width">
-            Ação imediata
+          <label className="full-width selector-panel">
+            <p className="panel-kicker">Ação imediata</p>
             <textarea
               name="action"
               value={form.action}
@@ -1323,23 +1300,6 @@ function DesktopFormPage({
 }
 
 
-function DesktopDashboardLayout({ entries, filters, onFilterChange, onDeleteEntry }) {
-  return (
-    <main className="app-layout dashboard-layout">
-      <DesktopSidebar entries={entries} />
-
-      <div className="page-content">
-        <DesktopDashboardPage
-          entries={entries}
-          filters={filters}
-          onFilterChange={onFilterChange}
-          onDeleteEntry={onDeleteEntry}
-        />
-      </div>
-    </main>
-  )
-}
-
 function DesktopFormLayout(props) {
   const [searchParams] = useSearchParams()
   const isEditing = Boolean(searchParams.get('editar'))
@@ -1347,11 +1307,9 @@ function DesktopFormLayout(props) {
   return (
     <main className="form-screen">
       <section className="form-screen-header">
-        <div>
-          <div className="title-inline">
-            <p className="eyebrow">Diário de Fábrica</p>
-            <h1>{isEditing ? 'Editar registro' : 'Formulário de produção'}</h1>
-          </div>
+        <div className="form-screen-title-block">
+          <p className="eyebrow">Diário de Fábrica</p>
+          <h1>{isEditing ? 'Editar registro' : 'Formulário de produção'}</h1>
           <p className="form-screen-text">
             {isEditing
               ? 'Tela dedicada para corrigir completamente um registro já lançado.'
@@ -2139,7 +2097,7 @@ function MobileDashboardLayout({ entries, filters, onFilterChange, onDeleteEntry
 function DesktopAppShell() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const [entries, setEntries] = useState(loadInitialEntries)
+  const [entries, setEntries] = useState(loadStoredEntries)
   const [form, setForm] = useState(initialForm)
   const [filters, setFilters] = useState({
     date: '',
@@ -2173,6 +2131,27 @@ function DesktopAppShell() {
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries))
   }, [entries])
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function loadEntries() {
+      try {
+        const nextEntries = await loadEntriesFromDatabase()
+        if (isMounted) {
+          setEntries(nextEntries)
+        }
+      } catch {
+        // Mantem cache local quando a API estiver indisponivel.
+      }
+    }
+
+    loadEntries()
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   useEffect(() => {
     if (editingEntry) {
@@ -2585,7 +2564,7 @@ function DesktopAppShell() {
       <Route
         path="/dashboard"
         element={
-          <DesktopDashboardLayout
+          <DesktopDashboardPage
             entries={entries}
             filters={filters}
             onFilterChange={handleFilterChange}
@@ -2628,7 +2607,7 @@ function DesktopAppShell() {
 function MobileAppShell() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
-  const [entries, setEntries] = useState(loadInitialEntries)
+  const [entries, setEntries] = useState(loadStoredEntries)
   const [form, setForm] = useState(initialForm)
   const [filters, setFilters] = useState({
     date: '',
@@ -2662,6 +2641,27 @@ function MobileAppShell() {
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries))
   }, [entries])
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function loadEntries() {
+      try {
+        const nextEntries = await loadEntriesFromDatabase()
+        if (isMounted) {
+          setEntries(nextEntries)
+        }
+      } catch {
+        // Mantem cache local quando a API estiver indisponivel.
+      }
+    }
+
+    loadEntries()
+
+    return () => {
+      isMounted = false
+    }
+  }, [])
 
   useEffect(() => {
     if (editingEntry) {

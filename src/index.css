@@ -1,13 +1,17 @@
 :root {
-  --bg: #0f1317;
-  --bg-2: #151a20;
-  --panel: rgba(18, 22, 27, 0.92);
-  --border: rgba(120, 132, 144, 0.18);
-  --border-soft: rgba(120, 132, 144, 0.12);
-  --text: #edf1f5;
-  --muted: #94a0ad;
-  --accent: #ffc43d;
-  --shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  --bg: #f3f5f8;
+  --bg-2: #e7ebf2;
+  --panel: #ffffff;
+  --border: #d7dee8;
+  --border-soft: #e8edf3;
+  --text: #0f1722;
+  --muted: #5b6778;
+  --accent: #f2b705;
+  --accent-strong: #d99a00;
+  --success: #1f9d5a;
+  --warning: #d08a06;
+  --danger: #d64545;
+  --shadow: 0 16px 36px rgba(15, 23, 34, 0.08);
   --sans:
     'DIN Alternate', 'Bahnschrift', 'Avenir Next Condensed', 'Segoe UI',
     sans-serif;
@@ -16,9 +20,7 @@
 
   font-family: var(--sans);
   color: var(--text);
-  background:
-    radial-gradient(circle at top left, rgba(255, 196, 61, 0.08), transparent 22%),
-    linear-gradient(180deg, var(--bg), var(--bg-2));
+  background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -39,30 +41,16 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background:
+    radial-gradient(1200px 600px at 0% -10%, rgba(242, 183, 5, 0.12), transparent 70%),
+    radial-gradient(1200px 600px at 100% 0%, rgba(255, 216, 109, 0.1), transparent 72%),
+    var(--bg);
+  color: var(--text);
   scrollbar-color: rgba(255, 196, 61, 0.45) rgba(255, 255, 255, 0.04);
   scrollbar-width: thin;
 }
 
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
-  background-size: 32px 32px;
-  pointer-events: none;
-}
 
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 18%),
-    radial-gradient(circle at bottom right, rgba(255, 196, 61, 0.06), transparent 20%);
-  pointer-events: none;
-}
 
 a {
   color: inherit;
@@ -118,12 +106,21 @@ textarea {
 
 *::-webkit-scrollbar-thumb {
   background:
-    linear-gradient(180deg, rgba(255, 212, 82, 0.55), rgba(242, 146, 0, 0.4));
+    linear-gradient(180deg, rgb(255, 212, 82), rgb(242, 145, 0));
   border-radius: 999px;
   border: 2px solid rgba(15, 19, 23, 0.9);
 }
 
 *::-webkit-scrollbar-thumb:hover {
   background:
-    linear-gradient(180deg, rgba(255, 212, 82, 0.75), rgba(242, 146, 0, 0.58));
+    linear-gradient(180deg, rgb(255, 212, 82), rgb(242, 145, 0));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

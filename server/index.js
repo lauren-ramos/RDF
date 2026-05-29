@@ -16,12 +16,13 @@ const distPath = path.resolve(__dirname, '../dist')
 const upload = multer({ storage: multer.memoryStorage() })
 
 function createSupabaseAdminClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const supabaseUrl =
+    process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 
   if (!supabaseUrl || !supabaseKey) {
     throw new Error(
-      'Configure NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY para usar o Supabase.',
+      'Configure NEXT_PUBLIC_SUPABASE_URL (ou SUPABASE_URL) e SUPABASE_SERVICE_ROLE_KEY para usar o Supabase.',
     )
   }
 
@@ -481,10 +482,28 @@ async function replaceRegistroPecas(supabase, registroId, selectedPieces) {
     return
   }
 
+  const parseExternalPieceId = (value) => {
+    if (value === undefined || value === null) {
+      return null
+    }
+
+    const normalized = String(value).trim()
+    if (!/^\d+$/.test(normalized)) {
+      return null
+    }
+
+    const asNumber = Number(normalized)
+    if (!Number.isSafeInteger(asNumber)) {
+      return null
+    }
+
+    return asNumber
+  }
+
   const pecas = selectedPieces.map((piece, index) => ({
     registro_id: registroId,
     ordem: index + 1,
-    id_peca_externa: piece.idPeca,
+    id_peca_externa: parseExternalPieceId(piece.idPeca),
     obra: piece.obra,
     sigla: piece.sigla,
     codigo_peca: piece.codigo,
