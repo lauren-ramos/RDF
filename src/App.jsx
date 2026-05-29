@@ -11,9 +11,11 @@ import {
 import './App.css'
 
 const STORAGE_KEY = 'diario-fabrica-registros'
-const API_URL = '/api/pecas'
-const WORKFORCE_API_URL = '/api/efetivo'
-const RECORDS_API_URL = '/api/registros'
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
+const buildApiUrl = (path) => `${API_BASE_URL}${path}`
+const API_URL = buildApiUrl('/api/pecas')
+const WORKFORCE_API_URL = buildApiUrl('/api/efetivo')
+const RECORDS_API_URL = buildApiUrl('/api/registros')
 const MOBILE_BREAKPOINT = 720
 
 const sectorOrder = [

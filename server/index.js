@@ -852,7 +852,11 @@ app.get('/{*path}', (_request, response) => {
   response.sendFile(path.join(distPath, 'index.html'))
 })
 
-app.listen(PORT, () => {
-  console.log(`Servidor ativo em http://localhost:${PORT}`)
-})
+if (process.env.VERCEL !== '1') {
+  app.listen(PORT, () => {
+    console.log(`Servidor ativo em http://localhost:${PORT}`)
+  })
+}
+
+export default app
 
