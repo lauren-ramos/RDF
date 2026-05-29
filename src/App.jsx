@@ -25,6 +25,10 @@ const buildApiUrl = (path) => `${API_BASE_URL}${path}`
 const API_URL = buildApiUrl('/api/pecas')
 const WORKFORCE_API_URL = buildApiUrl('/api/efetivo')
 const RECORDS_API_URL = buildApiUrl('/api/registros')
+const AUTH_LOGIN_API_URL = buildApiUrl('/api/auth/login')
+const AUTH_ME_API_URL = buildApiUrl('/api/auth/me')
+const AUTH_LOGOUT_API_URL = buildApiUrl('/api/auth/logout')
+const AUTH_STORAGE_KEY = 'diario-fabrica-auth-session'
 const MOBILE_BREAKPOINT = 720
 
 const sectorOrder = [
@@ -300,8 +304,53 @@ async function parseJsonResponse(response, fallbackMessage) {
   }
 }
 
+function loadStoredAuthSession() {
+  const raw = window.localStorage.getItem(AUTH_STORAGE_KEY)
+
+  if (!raw) {
+    return null
+  }
+
+  try {
+    const parsed = JSON.parse(raw)
+    if (!parsed?.token || !parsed?.user?.username) {
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function persistAuthSession(session) {
+  if (!session) {
+    window.localStorage.removeItem(AUTH_STORAGE_KEY)
+    return
+  }
+
+  window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session))
+}
+
+function getStoredAuthToken() {
+  return loadStoredAuthSession()?.token ?? ''
+}
+
+async function authorizedFetch(url, options = {}) {
+  const token = getStoredAuthToken()
+  const headers = new Headers(options.headers ?? {})
+
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+
+  return fetch(url, {
+    ...options,
+    headers,
+  })
+}
+
 async function loadEntriesFromDatabase() {
-  const response = await fetch(RECORDS_API_URL)
+  const response = await authorizedFetch(RECORDS_API_URL)
 
   if (!response.ok) {
     const payload = await parseJsonResponse(
@@ -2462,7 +2511,7 @@ function DesktopAppShell() {
         return
       }
 
-      const response = await fetch(`${RECORDS_API_URL}/${entry.id}`, {
+      const response = await authorizedFetch(`${RECORDS_API_URL}/${entry.id}`, {
         method: 'DELETE',
       })
 
@@ -2538,7 +2587,7 @@ function DesktopAppShell() {
         formData.append('photos', photo.file)
       }
 
-      const response = await fetch(
+      const response = await authorizedFetch(
         editingEntry && isPersistedEntry
           ? `${RECORDS_API_URL}/${editingEntry.id}`
           : RECORDS_API_URL,
@@ -2981,7 +3030,7 @@ function MobileAppShell() {
         return
       }
 
-      const response = await fetch(`${RECORDS_API_URL}/${entry.id}`, {
+      const response = await authorizedFetch(`${RECORDS_API_URL}/${entry.id}`, {
         method: 'DELETE',
       })
 
@@ -3057,7 +3106,7 @@ function MobileAppShell() {
         formData.append('photos', photo.file)
       }
 
-      const response = await fetch(
+      const response = await authorizedFetch(
         editingEntry && isPersistedEntry
           ? `${RECORDS_API_URL}/${editingEntry.id}`
           : RECORDS_API_URL,
@@ -3165,8 +3214,101 @@ function MobileAppShell() {
 }
 
 
+function LoginPage({ onLogin, loadingSession }) {
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setSubmitting(true)
+    setError('')
+
+    try {
+      const response = await fetch(AUTH_LOGIN_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: username.trim(),
+          password,
+        }),
+      })
+
+      const payload = await parseJsonResponse(
+        response,
+        'Falha ao interpretar resposta de login.',
+      ).catch(() => null)
+
+      if (!response.ok || !payload?.session?.token) {
+        throw new Error(payload?.error ?? 'Usuario ou senha invalidos.')
+      }
+
+      onLogin(payload.session)
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Nao foi possivel autenticar agora.',
+      )
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <main className="login-screen">
+      <div className="login-bg-orb login-bg-orb-left" aria-hidden="true" />
+      <div className="login-bg-orb login-bg-orb-right" aria-hidden="true" />
+      <section className="panel login-card">
+        <header className="login-header login-reveal login-reveal-1">
+          <p className="panel-kicker login-kicker">Diario de Fabrica</p>
+          <h1>Acesso ao sistema</h1>
+          <p className="form-screen-text">
+            Informe usuario e senha para acessar dashboard e formulario.
+          </p>
+        </header>
+
+        {error ? <p className="form-error login-reveal login-reveal-2">{error}</p> : null}
+
+        <form className="login-form" onSubmit={handleSubmit}>
+          <label className="field login-field login-reveal login-reveal-2">
+            <span>Usuario</span>
+            <input
+              type="text"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              autoComplete="username"
+              required
+            />
+          </label>
+
+          <label className="field login-field login-reveal login-reveal-3">
+            <span>Senha</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </label>
+
+          <button
+            type="submit"
+            className="submit-button login-submit login-reveal login-reveal-4"
+            disabled={submitting || loadingSession}
+          >
+            {submitting || loadingSession ? 'Entrando...' : 'Entrar'}
+          </button>
+        </form>
+      </section>
+    </main>
+  )
+}
+
 // ===== SELETOR DE MODO E APP RAIZ =====
-function AppModeRouter() {
+function AppModeRouter({ session, onLogout }) {
   const [isMobile, setIsMobile] = useState(() =>
     window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`).matches,
   )
@@ -3194,15 +3336,119 @@ function AppModeRouter() {
     }
   }, [])
 
-  return isMobile ? <MobileAppShell /> : <DesktopAppShell />
+  return (
+    <>
+      <header className="auth-strip">
+        <span>{session?.user?.name ?? session?.user?.username}</span>
+        <button type="button" className="auth-logout" onClick={onLogout}>
+          Sair
+        </button>
+      </header>
+      {isMobile ? <MobileAppShell /> : <DesktopAppShell />}
+    </>
+  )
 }
 
 function App() {
+  const [session, setSession] = useState(() => loadStoredAuthSession())
+  const [checkingAuth, setCheckingAuth] = useState(true)
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function validateSession() {
+      if (!session?.token) {
+        if (isMounted) {
+          setCheckingAuth(false)
+        }
+        return
+      }
+
+      try {
+        const response = await authorizedFetch(AUTH_ME_API_URL)
+
+        if (!response.ok) {
+          throw new Error('Sessao expirada.')
+        }
+
+        const payload = await parseJsonResponse(
+          response,
+          'Falha ao validar sessao.',
+        )
+
+        if (isMounted) {
+          const nextSession = {
+            token: session.token,
+            user: payload?.user ?? session.user,
+          }
+          setSession(nextSession)
+          persistAuthSession(nextSession)
+        }
+      } catch {
+        if (isMounted) {
+          setSession(null)
+          persistAuthSession(null)
+        }
+      } finally {
+        if (isMounted) {
+          setCheckingAuth(false)
+        }
+      }
+    }
+
+    validateSession()
+
+    return () => {
+      isMounted = false
+    }
+  }, [session?.token])
+
+  function handleLogin(nextSession) {
+    setSession(nextSession)
+    persistAuthSession(nextSession)
+  }
+
+  async function handleLogout() {
+    try {
+      await authorizedFetch(AUTH_LOGOUT_API_URL, {
+        method: 'POST',
+      })
+    } catch {
+      // Mantem logout local mesmo sem resposta da API.
+    } finally {
+      setSession(null)
+      persistAuthSession(null)
+    }
+  }
+
   return (
     <BrowserRouter>
-      <AppModeRouter />
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            session ? (
+              <Navigate to="/dashboard" replace />
+            ) : (
+              <LoginPage onLogin={handleLogin} loadingSession={checkingAuth} />
+            )
+          }
+        />
+        <Route
+          path="/*"
+          element={
+            session ? (
+              <AppModeRouter session={session} onLogout={handleLogout} />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+      </Routes>
     </BrowserRouter>
   )
 }
 
 export default App
+
+

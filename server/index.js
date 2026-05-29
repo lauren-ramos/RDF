@@ -1,19 +1,137 @@
-﻿import cors from 'cors'
+import cors from 'cors'
 import express from 'express'
 import multer from 'multer'
 import path from 'node:path'
+import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import bcrypt from 'bcryptjs'
 import { createClient } from '@supabase/supabase-js'
 
 const CLOUDMETADADOS_URL = 'https://apiccgf.cloudmetadados.com.br'
 const APP_TIMEZONE = 'America/Sao_Paulo'
 const PORT = Number(process.env.PORT) || 3001
 const STORAGE_BUCKET = 'diario-registros'
+const AUTH_TABLE = 'app_users'
+const AUTH_TOKEN_TTL_SECONDS =
+  Number(process.env.AUTH_SESSION_TTL_SECONDS) || 60 * 60 * 24 * 30
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const distPath = path.resolve(__dirname, '../dist')
 const upload = multer({ storage: multer.memoryStorage() })
+
+function getAuthSecret() {
+  const secret = process.env.AUTH_SESSION_SECRET
+
+  if (!secret) {
+    throw new Error('Configure AUTH_SESSION_SECRET para habilitar autenticacao de login.')
+  }
+
+  return secret
+}
+
+function toBase64Url(value) {
+  return Buffer.from(value)
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '')
+}
+
+function fromBase64Url(value) {
+  const normalized = String(value).replace(/-/g, '+').replace(/_/g, '/')
+  const pad = normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4))
+  return Buffer.from(`${normalized}${pad}`, 'base64').toString('utf8')
+}
+
+function signToken(payload) {
+  const secret = getAuthSecret()
+  const header = { alg: 'HS256', typ: 'JWT' }
+  const encodedHeader = toBase64Url(JSON.stringify(header))
+  const encodedPayload = toBase64Url(JSON.stringify(payload))
+  const content = `${encodedHeader}.${encodedPayload}`
+  const signature = crypto
+    .createHmac('sha256', secret)
+    .update(content)
+    .digest('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '')
+
+  return `${content}.${signature}`
+}
+
+function verifyToken(token) {
+  if (!token || typeof token !== 'string') {
+    return null
+  }
+
+  const secret = getAuthSecret()
+  const [encodedHeader, encodedPayload, signature] = token.split('.')
+
+  if (!encodedHeader || !encodedPayload || !signature) {
+    return null
+  }
+
+  const content = `${encodedHeader}.${encodedPayload}`
+  const expectedSignature = crypto
+    .createHmac('sha256', secret)
+    .update(content)
+    .digest('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '')
+
+  if (signature !== expectedSignature) {
+    return null
+  }
+
+  try {
+    const payload = JSON.parse(fromBase64Url(encodedPayload))
+    const now = Math.floor(Date.now() / 1000)
+
+    if (!payload?.sub || !payload?.exp || payload.exp <= now) {
+      return null
+    }
+
+    return payload
+  } catch {
+    return null
+  }
+}
+
+function extractBearerToken(request) {
+  const authorization = request.headers.authorization ?? ''
+  const [scheme, token] = authorization.split(' ')
+  if (scheme !== 'Bearer' || !token) {
+    return null
+  }
+
+  return token
+}
+
+async function requireAuth(request, response, next) {
+  try {
+    const token = extractBearerToken(request)
+    const session = verifyToken(token)
+
+    if (!session) {
+      response.status(401).json({
+        success: false,
+        error: 'Sessao invalida ou expirada.',
+      })
+      return
+    }
+
+    request.auth = session
+    next()
+  } catch (error) {
+    response.status(500).json({
+      success: false,
+      error: error instanceof Error ? error.message : 'Erro de autenticacao.',
+    })
+  }
+}
 
 function createSupabaseAdminClient() {
   const supabaseUrl =
@@ -565,6 +683,95 @@ app.get('/api/health', (_request, response) => {
   response.json({ ok: true })
 })
 
+app.post('/api/auth/login', async (request, response) => {
+  try {
+    const supabase = createSupabaseAdminClient()
+    const username = String(request.body?.username ?? '').trim().toLowerCase()
+    const password = String(request.body?.password ?? '')
+
+    if (!username || !password) {
+      response.status(400).json({
+        success: false,
+        error: 'Informe usuario e senha.',
+      })
+      return
+    }
+
+    const { data: user, error } = await supabase
+      .from(AUTH_TABLE)
+      .select('id, username, password_hash, name, active')
+      .eq('username', username)
+      .maybeSingle()
+
+    if (error) {
+      throw new Error(error.message)
+    }
+
+    if (!user || user.active === false) {
+      response.status(401).json({
+        success: false,
+        error: 'Usuario ou senha invalidos.',
+      })
+      return
+    }
+
+    const isPasswordValid = await bcrypt.compare(password, user.password_hash)
+    if (!isPasswordValid) {
+      response.status(401).json({
+        success: false,
+        error: 'Usuario ou senha invalidos.',
+      })
+      return
+    }
+
+    const now = Math.floor(Date.now() / 1000)
+    const payload = {
+      sub: String(user.id),
+      username: user.username,
+      name: user.name ?? user.username,
+      iat: now,
+      exp: now + AUTH_TOKEN_TTL_SECONDS,
+    }
+    const token = signToken(payload)
+
+    response.json({
+      success: true,
+      session: {
+        token,
+        user: {
+          id: payload.sub,
+          username: payload.username,
+          name: payload.name,
+        },
+      },
+    })
+  } catch (error) {
+    console.error('Erro na rota /api/auth/login:', error)
+    response.status(500).json({
+      success: false,
+      error: error instanceof Error ? error.message : 'Erro desconhecido',
+    })
+  }
+})
+
+app.get('/api/auth/me', requireAuth, async (request, response) => {
+  response.json({
+    success: true,
+    user: {
+      id: request.auth.sub,
+      username: request.auth.username,
+      name: request.auth.name,
+    },
+  })
+})
+
+app.post('/api/auth/logout', (_request, response) => {
+  response.json({
+    success: true,
+    message: 'Logout concluido.',
+  })
+})
+
 app.get('/api/pecas', async (_request, response) => {
   try {
     const hojeLabel = (() => {
@@ -666,7 +873,7 @@ app.get('/api/efetivo', async (_request, response) => {
   }
 })
 
-app.post('/api/registros', upload.array('photos'), async (request, response) => {
+app.post('/api/registros', requireAuth, upload.array('photos'), async (request, response) => {
   try {
     const supabase = createSupabaseAdminClient()
     const {
@@ -688,7 +895,7 @@ app.post('/api/registros', upload.array('photos'), async (request, response) => 
     if (!date || !shift || !sector || !lead) {
       response.status(400).json({
         success: false,
-        error: 'Campos obrigatÃ³rios ausentes para salvar o registro.',
+        error: 'Campos obrigatórios ausentes para salvar o registro.',
       })
       return
     }
@@ -736,7 +943,7 @@ app.post('/api/registros', upload.array('photos'), async (request, response) => 
   }
 })
 
-app.put('/api/registros/:id', upload.array('photos'), async (request, response) => {
+app.put('/api/registros/:id', requireAuth, upload.array('photos'), async (request, response) => {
   try {
     const supabase = createSupabaseAdminClient()
     const registroId = request.params.id
@@ -760,7 +967,7 @@ app.put('/api/registros/:id', upload.array('photos'), async (request, response) 
     if (!registroId || !date || !shift || !sector || !lead) {
       response.status(400).json({
         success: false,
-        error: 'Campos obrigatÃ³rios ausentes para atualizar o registro.',
+        error: 'Campos obrigatórios ausentes para atualizar o registro.',
       })
       return
     }
@@ -768,7 +975,7 @@ app.put('/api/registros/:id', upload.array('photos'), async (request, response) 
     if (!isUuid(registroId)) {
       response.status(400).json({
         success: false,
-        error: 'ID invÃ¡lido para atualizar registro.',
+        error: 'ID inválido para atualizar registro.',
       })
       return
     }
@@ -815,7 +1022,7 @@ app.put('/api/registros/:id', upload.array('photos'), async (request, response) 
   }
 })
 
-app.delete('/api/registros/:id', async (request, response) => {
+app.delete('/api/registros/:id', requireAuth, async (request, response) => {
   try {
     const supabase = createSupabaseAdminClient()
     const registroId = request.params.id
@@ -823,7 +1030,7 @@ app.delete('/api/registros/:id', async (request, response) => {
     if (!registroId) {
       response.status(400).json({
         success: false,
-        error: 'ID do registro nÃ£o informado para exclusÃ£o.',
+        error: 'ID do registro não informado para exclusão.',
       })
       return
     }
@@ -831,7 +1038,7 @@ app.delete('/api/registros/:id', async (request, response) => {
     if (!isUuid(registroId)) {
       response.status(400).json({
         success: false,
-        error: 'ID invÃ¡lido para exclusÃ£o.',
+        error: 'ID inválido para exclusão.',
       })
       return
     }
@@ -878,4 +1085,6 @@ if (process.env.VERCEL !== '1') {
 }
 
 export default app
+
+
 
