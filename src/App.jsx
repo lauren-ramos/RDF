@@ -273,15 +273,40 @@ function loadStoredEntries() {
   }
 }
 
+async function parseJsonResponse(response, fallbackMessage) {
+  const raw = await response.text()
+
+  if (!raw) {
+    return null
+  }
+
+  try {
+    return JSON.parse(raw)
+  } catch {
+    const isHtmlResponse = /<!doctype html>|<html/i.test(raw)
+    const detail = isHtmlResponse
+      ? 'A API respondeu HTML em vez de JSON. Verifique VITE_API_BASE_URL e se o backend está ativo.'
+      : 'A API retornou um conteúdo inválido para JSON.'
+
+    throw new Error(`${fallbackMessage} ${detail}`)
+  }
+}
+
 async function loadEntriesFromDatabase() {
   const response = await fetch(RECORDS_API_URL)
 
   if (!response.ok) {
-    const payload = await response.json().catch(() => null)
+    const payload = await parseJsonResponse(
+      response,
+      `Falha ao carregar registros (${response.status}).`,
+    ).catch(() => null)
     throw new Error(payload?.error ?? `Falha ao carregar registros (${response.status})`)
   }
 
-  const payload = await response.json().catch(() => null)
+  const payload = await parseJsonResponse(
+    response,
+    'Falha ao interpretar resposta de registros.',
+  ).catch(() => null)
   const rawEntries = Array.isArray(payload)
     ? payload
     : Array.isArray(payload?.registros)
@@ -2183,7 +2208,10 @@ function DesktopAppShell() {
           throw new Error(`Falha ao carregar API: ${response.status}`)
         }
 
-        const payload = await response.json()
+        const payload = await parseJsonResponse(
+          response,
+          'Falha ao interpretar resposta de peças.',
+        )
         const todayProgramLabel = getTodayProgramLabel()
         const nextPieces = Array.isArray(payload.dados)
           ? payload.dados
@@ -2237,11 +2265,17 @@ function DesktopAppShell() {
         const response = await fetch(WORKFORCE_API_URL)
 
         if (!response.ok) {
-          const payload = await response.json().catch(() => null)
+          const payload = await parseJsonResponse(
+            response,
+            `Falha ao carregar efetivo (${response.status}).`,
+          ).catch(() => null)
           throw new Error(payload?.error ?? `Falha ao carregar efetivo (${response.status})`)
         }
 
-        const payload = await response.json()
+        const payload = await parseJsonResponse(
+          response,
+          'Falha ao interpretar resposta de efetivo.',
+        )
         const nextWorkers = Array.isArray(payload.presentesHoje)
           ? payload.presentesHoje.map(normalizeWorker)
           : []
@@ -2693,7 +2727,10 @@ function MobileAppShell() {
           throw new Error(`Falha ao carregar API: ${response.status}`)
         }
 
-        const payload = await response.json()
+        const payload = await parseJsonResponse(
+          response,
+          'Falha ao interpretar resposta de peças.',
+        )
         const todayProgramLabel = getTodayProgramLabel()
         const nextPieces = Array.isArray(payload.dados)
           ? payload.dados
@@ -2747,11 +2784,17 @@ function MobileAppShell() {
         const response = await fetch(WORKFORCE_API_URL)
 
         if (!response.ok) {
-          const payload = await response.json().catch(() => null)
+          const payload = await parseJsonResponse(
+            response,
+            `Falha ao carregar efetivo (${response.status}).`,
+          ).catch(() => null)
           throw new Error(payload?.error ?? `Falha ao carregar efetivo (${response.status})`)
         }
 
-        const payload = await response.json()
+        const payload = await parseJsonResponse(
+          response,
+          'Falha ao interpretar resposta de efetivo.',
+        )
         const nextWorkers = Array.isArray(payload.presentesHoje)
           ? payload.presentesHoje.map(normalizeWorker)
           : []
