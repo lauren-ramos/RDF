@@ -754,6 +754,77 @@ app.post('/api/auth/login', async (request, response) => {
   }
 })
 
+app.post('/api/auth/register', async (request, response) => {
+  try {
+    const supabase = createSupabaseAdminClient()
+    const username = String(request.body?.username ?? '').trim().toLowerCase()
+    const name = String(request.body?.name ?? '').trim()
+    const password = String(request.body?.password ?? '')
+
+    if (!username || !name || !password) {
+      response.status(400).json({
+        success: false,
+        error: 'Informe nome, usuario e senha.',
+      })
+      return
+    }
+
+    if (password.length < 6) {
+      response.status(400).json({
+        success: false,
+        error: 'A senha deve ter pelo menos 6 caracteres.',
+      })
+      return
+    }
+
+    const { data: existingUser, error: existingUserError } = await supabase
+      .from(AUTH_TABLE)
+      .select('id')
+      .eq('username', username)
+      .maybeSingle()
+
+    if (existingUserError) {
+      throw new Error(existingUserError.message)
+    }
+
+    if (existingUser) {
+      response.status(409).json({
+        success: false,
+        error: 'Este usuario ja existe.',
+      })
+      return
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10)
+    const { data: createdUser, error: createError } = await supabase
+      .from(AUTH_TABLE)
+      .insert({
+        username,
+        name,
+        password_hash: passwordHash,
+        active: true,
+      })
+      .select('id, username, name')
+      .single()
+
+    if (createError) {
+      throw new Error(createError.message)
+    }
+
+    response.status(201).json({
+      success: true,
+      user: createdUser,
+      message: 'Usuario criado com sucesso.',
+    })
+  } catch (error) {
+    console.error('Erro na rota /api/auth/register:', error)
+    response.status(500).json({
+      success: false,
+      error: error instanceof Error ? error.message : 'Erro desconhecido',
+    })
+  }
+})
+
 app.get('/api/auth/me', requireAuth, async (request, response) => {
   response.json({
     success: true,

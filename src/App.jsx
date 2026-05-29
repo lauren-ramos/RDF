@@ -1,6 +1,7 @@
 ﻿import { useEffect, useMemo, useState } from 'react'
 import {
   BrowserRouter,
+  Link,
   NavLink,
   Navigate,
   Route,
@@ -26,6 +27,7 @@ const API_URL = buildApiUrl('/api/pecas')
 const WORKFORCE_API_URL = buildApiUrl('/api/efetivo')
 const RECORDS_API_URL = buildApiUrl('/api/registros')
 const AUTH_LOGIN_API_URL = buildApiUrl('/api/auth/login')
+const AUTH_REGISTER_API_URL = buildApiUrl('/api/auth/register')
 const AUTH_ME_API_URL = buildApiUrl('/api/auth/me')
 const AUTH_LOGOUT_API_URL = buildApiUrl('/api/auth/logout')
 const AUTH_STORAGE_KEY = 'diario-fabrica-auth-session'
@@ -3301,6 +3303,143 @@ function LoginPage({ onLogin, loadingSession }) {
           >
             {submitting || loadingSession ? 'Entrando...' : 'Entrar'}
           </button>
+
+          <p className="login-switch login-reveal login-reveal-4">
+            Ainda não tem conta? <Link to="/cadastro">Criar cadastro</Link>
+          </p>
+        </form>
+      </section>
+    </main>
+  )
+}
+
+function RegisterPage() {
+  const navigate = useNavigate()
+  const [name, setName] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setError('')
+    setSuccess('')
+
+    if (password !== confirmPassword) {
+      setError('A confirmacao de senha nao confere.')
+      return
+    }
+
+    setSubmitting(true)
+
+    try {
+      const response = await fetch(AUTH_REGISTER_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          username: username.trim(),
+          password,
+        }),
+      })
+
+      const payload = await parseJsonResponse(
+        response,
+        'Falha ao interpretar resposta de cadastro.',
+      ).catch(() => null)
+
+      if (!response.ok) {
+        throw new Error(payload?.error ?? 'Nao foi possivel criar o usuario.')
+      }
+
+      setSuccess('Cadastro criado com sucesso. Faça login para continuar.')
+      setTimeout(() => {
+        navigate('/login')
+      }, 900)
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Nao foi possivel criar o cadastro agora.',
+      )
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <main className="login-screen">
+      <div className="login-bg-orb login-bg-orb-left" aria-hidden="true" />
+      <div className="login-bg-orb login-bg-orb-right" aria-hidden="true" />
+      <section className="panel login-card">
+        <header className="login-header login-reveal login-reveal-1">
+          <p className="panel-kicker login-kicker">Diario de Fabrica</p>
+          <h1>Criar cadastro</h1>
+          <p className="form-screen-text">Preencha os dados para criar seu acesso.</p>
+        </header>
+
+        {error ? <p className="form-error login-reveal login-reveal-2">{error}</p> : null}
+        {success ? <p className="form-success login-reveal login-reveal-2">{success}</p> : null}
+
+        <form className="login-form" onSubmit={handleSubmit}>
+          <label className="field login-field login-reveal login-reveal-2">
+            <span>Nome</span>
+            <input
+              type="text"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              autoComplete="name"
+              required
+            />
+          </label>
+
+          <label className="field login-field login-reveal login-reveal-2">
+            <span>Usuario</span>
+            <input
+              type="text"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              autoComplete="username"
+              required
+            />
+          </label>
+
+          <label className="field login-field login-reveal login-reveal-3">
+            <span>Senha</span>
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="new-password"
+              required
+            />
+          </label>
+
+          <label className="field login-field login-reveal login-reveal-3">
+            <span>Confirmar senha</span>
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              autoComplete="new-password"
+              required
+            />
+          </label>
+
+          <button
+            type="submit"
+            className="submit-button login-submit login-reveal login-reveal-4"
+            disabled={submitting}
+          >
+            {submitting ? 'Criando...' : 'Criar conta'}
+          </button>
+
+          <p className="login-switch login-reveal login-reveal-4">
+            Já possui conta? <Link to="/login">Entrar</Link>
+          </p>
         </form>
       </section>
     </main>
@@ -3433,6 +3572,10 @@ function App() {
               <LoginPage onLogin={handleLogin} loadingSession={checkingAuth} />
             )
           }
+        />
+        <Route
+          path="/cadastro"
+          element={session ? <Navigate to="/dashboard" replace /> : <RegisterPage />}
         />
         <Route
           path="/*"
