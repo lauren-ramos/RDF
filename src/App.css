@@ -1849,6 +1849,11 @@ textarea {
     min-width: 0;
   }
 
+  .mobile-form-page .mobile-dashboard {
+    width: 100%;
+    max-width: 350px;
+  }
+
   .mobile-form-page .mobile-form-shell {
     width: var(--mobile-form-frame-width);
     border: 1px solid #efb233;

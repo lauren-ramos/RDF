@@ -1,11 +1,11 @@
-import cors from 'cors'
+﻿import cors from 'cors'
 import express from 'express'
 import multer from 'multer'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 
-const RHID_URL = 'https://www.rhid.com.br/v2/api.svc'
+const CLOUDMETADADOS_URL = 'https://apiccgf.cloudmetadados.com.br'
 const APP_TIMEZONE = 'America/Sao_Paulo'
 const PORT = Number(process.env.PORT) || 3001
 const STORAGE_BUCKET = 'diario-registros'
@@ -14,21 +14,6 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const distPath = path.resolve(__dirname, '../dist')
 const upload = multer({ storage: multer.memoryStorage() })
-
-function createSupabasePecasClient() {
-  const supabaseUrl = process.env.PECAS_SUPABASE_URL
-  const supabaseKey = process.env.PECAS_SUPABASE_KEY
-
-  if (!supabaseUrl || !supabaseKey) {
-    throw new Error(
-      'Configure PECAS_SUPABASE_URL e PECAS_SUPABASE_KEY para buscar peças.',
-    )
-  }
-
-  return createClient(supabaseUrl, supabaseKey, {
-    auth: { persistSession: false },
-  })
-}
 
 function createSupabaseAdminClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -211,131 +196,275 @@ async function listRegistroPhotos(supabase, registroId) {
   return data
 }
 
-async function loginRhId() {
-  const response = await fetch(`${RHID_URL}/login`, {
+function extractListPayload(payload) {
+  if (Array.isArray(payload)) {
+    return payload
+  }
+
+  if (payload && typeof payload === 'object') {
+    if (Array.isArray(payload.dados)) {
+      return payload.dados
+    }
+
+    if (Array.isArray(payload.items)) {
+      return payload.items
+    }
+  }
+
+  return []
+}
+
+async function fetchCloudmetadadosPage(
+  token,
+  relativePath,
+  query = {},
+  page = 1,
+  pageSize = 1000,
+) {
+  const response = await fetch(
+    `${CLOUDMETADADOS_URL}/${relativePath}?${new URLSearchParams({
+      ...query,
+      pagina: String(page),
+      tamanhoPagina: String(pageSize),
+    })}`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+    },
+  )
+
+  if (!response.ok) {
+    const body = await response.text()
+    throw new Error(
+      `Falha ao consultar ${relativePath} (${response.status}): ${body}`,
+    )
+  }
+
+  const payload = await response.json()
+  return extractListPayload(payload)
+}
+
+async function fetchAllCloudmetadados(token, relativePath, query = {}) {
+  const allRows = []
+  let page = 1
+  const pageSize = 1000
+  const maxPages = 500
+  const seenPageSignatures = new Set()
+
+  while (true) {
+    const rows = await fetchCloudmetadadosPage(
+      token,
+      relativePath,
+      query,
+      page,
+      pageSize,
+    )
+
+    if (rows.length === 0) {
+      break
+    }
+
+    // Safety guard: if API ignores pagination and keeps returning the same full page,
+    // stop to prevent infinite loops and gateway timeouts.
+    const pageSignature = JSON.stringify(rows)
+    if (seenPageSignatures.has(pageSignature)) {
+      break
+    }
+    seenPageSignatures.add(pageSignature)
+
+    allRows.push(...rows)
+
+    page += 1
+
+    if (page > maxPages) {
+      break
+    }
+  }
+
+  return allRows
+}
+
+async function loginCloudmetadados() {
+  const email = process.env.CLOUDMETADADOS_EMAIL || process.env.EFETIVO_EMAIL
+  const senha = process.env.CLOUDMETADADOS_SENHA || process.env.EFETIVO_SENHA
+
+  if (!email || !senha) {
+    throw new Error(
+      'Configure CLOUDMETADADOS_EMAIL e CLOUDMETADADOS_SENHA para gerar token em /login.',
+    )
+  }
+
+  const response = await fetch(`${CLOUDMETADADOS_URL}/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      email: process.env.RHID_EMAIL,
-      password: process.env.RHID_PASSWORD,
-      domain: process.env.RHID_DOMAIN,
-    }),
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ email, senha }),
   })
 
   if (!response.ok) {
     const body = await response.text()
-    throw new Error(`Falha no login da RHID (${response.status}): ${body}`)
-  }
-
-  const { accessToken } = await response.json()
-
-  if (!accessToken) {
-    throw new Error('A RHID não retornou accessToken no login.')
-  }
-
-  return accessToken
-}
-
-async function fetchActivePeople(accessToken) {
-  const todosFuncionarios = []
-  let start = 0
-  const length = 100
-
-  while (true) {
-    const response = await fetch(
-      `${RHID_URL}/person?start=${start}&length=${length}`,
-      {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      },
+    throw new Error(
+      `Falha ao gerar token em /login (${response.status}): ${body}`,
     )
-
-    if (!response.ok) {
-      const body = await response.text()
-      throw new Error(
-        `Falha ao buscar pessoas na RHID (${response.status}): ${body}`,
-      )
-    }
-
-    const payload = await response.json()
-    const records = payload.records || []
-
-    if (records.length === 0) {
-      break
-    }
-
-    todosFuncionarios.push(...records)
-
-    if (records.length < length) {
-      break
-    }
-
-    start += length
   }
 
-  return todosFuncionarios.filter((funcionario) => funcionario.status === 1)
+  const payload = await response.json()
+  const token =
+    payload?.token ||
+    payload?.accessToken ||
+    payload?.access_token ||
+    payload?.jwt ||
+    null
+
+  if (!token) {
+    throw new Error('A API /login nao retornou token de acesso.')
+  }
+
+  return String(token)
 }
 
-async function fetchTodaysPunches(accessToken, pessoasAtivas, dataHoje) {
-  const pessoasComBatida = []
+function parseHourToNumber(value) {
+  if (value === undefined || value === null || value === '') {
+    return null
+  }
 
-  for (let index = 0; index < pessoasAtivas.length; index += 20) {
-    const lote = pessoasAtivas.slice(index, index + 20)
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    const match = /^(\d{1,2}):(\d{2})$/.exec(trimmed)
+    if (match) {
+      const hours = Number(match[1])
+      const minutes = Number(match[2])
+      if (
+        Number.isInteger(hours) &&
+        Number.isInteger(minutes) &&
+        hours >= 0 &&
+        hours <= 23 &&
+        minutes >= 0 &&
+        minutes <= 59
+      ) {
+        return hours * 100 + minutes
+      }
+      return null
+    }
+  }
 
-    const promessas = lote.map(async (funcionario) => {
-      try {
-        const response = await fetch(
-          `${RHID_URL}/apuracao_ponto?dataIni=${dataHoje}&dataFinal=${dataHoje}&idPerson=${funcionario.id}`,
-          {
-            headers: { Authorization: `Bearer ${accessToken}` },
-          },
-        )
+  const numericValue = Number(value)
 
-        if (!response.ok) {
-          const body = await response.text()
-          throw new Error(
-            `Falha ao buscar ponto (${response.status}): ${body}`,
-          )
-        }
+  if (!Number.isFinite(numericValue)) {
+    return null
+  }
 
-        const text = await response.text()
-        const payload = JSON.parse(text)
-        const registro = typeof payload === 'string' ? JSON.parse(payload)[0] : payload[0]
-        const batidas = registro?.listAfdtManutencao || []
-        const batidasValidas = batidas.filter(
-          (batida) => batida && isValidPunchHour(batida.hora),
-        )
+  const parsed = Math.trunc(numericValue)
+  return isValidPunchHour(parsed) ? parsed : null
+}
 
-        if (batidasValidas.length === 0) {
-          return
-        }
+function isBlank(value) {
+  return value === null || value === undefined || String(value).trim() === ''
+}
 
-        const horarios = batidasValidas
-          .map((batida) => Number(batida.hora))
-          .sort((left, right) => left - right)
+async function fetchEfetivoFromCloudmetadados() {
+  const fixedToken =
+    process.env.CLOUDMETADADOS_TOKEN ||
+    process.env.EFETIVO_TOKEN ||
+    process.env.CLOUDMETADADOS_BEARER
+  const token = fixedToken || (await loginCloudmetadados())
+  const unidade = process.env.CLOUDMETADADOS_UNIDADE || ''
 
-        pessoasComBatida.push({
-          id: funcionario.id,
-          nome: funcionario.name,
-          pis: funcionario.pis ? String(funcionario.pis) : '',
-          dataSyncPonto: dataHoje,
-          batida1: formatarHora(horarios[0]),
-          batida2: formatarHora(horarios[1]),
-          batida3: formatarHora(horarios[2]),
-          batida4: formatarHora(horarios[3]),
-          batida5: formatarHora(horarios[4]),
-          batida6: formatarHora(horarios[5]),
-        })
-      } catch (error) {
-        console.error(`Erro ao buscar ponto do ID ${funcionario.id}:`, error)
+  const dataHoje = getTodayInTimezone(APP_TIMEZONE)
+
+  const contratos = await fetchAllCloudmetadados(token, 'colaborador/contratos', {
+    ...(unidade ? { unidade } : {}),
+  })
+
+  const contratosAtivos = contratos.filter(
+    (item) =>
+      item &&
+      isBlank(item.dataAvisoPrevio) &&
+      isBlank(item.dataRescisao) &&
+      isBlank(item.motivoRescisao) &&
+      isBlank(item.codMotivoRescisao) &&
+      isBlank(item.descricaoMotivoRescisao) &&
+      isBlank(item.descricaoRescisaoEsocial) &&
+      isBlank(item.descricaoRescisaoRais),
+  )
+
+  const contratosAtivosMap = new Map()
+  for (const item of contratosAtivos) {
+    const contrato = String(item.contrato ?? '').trim()
+    if (!contrato || contratosAtivosMap.has(contrato)) {
+      continue
+    }
+    contratosAtivosMap.set(contrato, {
+      nome: item.nome ?? '',
+      pis: item.pis ?? item.cpf ?? '',
+    })
+  }
+
+  const marcacoes = await fetchAllCloudmetadados(
+    token,
+    'frequencia/marcacoesAgrupadas',
+    {
+      ...(unidade ? { unidade } : {}),
+      dataInicial: dataHoje,
+      dataFinal: dataHoje,
+    },
+  )
+
+  const horasPorContrato = new Map()
+
+  for (const registro of marcacoes) {
+    const contrato = String(registro?.contrato ?? '').trim()
+    if (!contrato || !contratosAtivosMap.has(contrato)) {
+      continue
+    }
+
+    const marcacoesDoDia = Array.isArray(registro?.marcacoes)
+      ? registro.marcacoes
+      : []
+
+    for (const marcacao of marcacoesDoDia) {
+      const hora = parseHourToNumber(marcacao?.hora)
+      if (hora === null) {
+        continue
+      }
+
+      if (!horasPorContrato.has(contrato)) {
+        horasPorContrato.set(contrato, [])
+      }
+
+      horasPorContrato.get(contrato).push(hora)
+    }
+  }
+
+  const presentesHoje = Array.from(horasPorContrato.entries())
+    .map(([contrato, horas]) => {
+      const dadosContrato = contratosAtivosMap.get(contrato) ?? { nome: '', pis: '' }
+      const horasOrdenadas = [...horas].sort((a, b) => a - b)
+
+      return {
+        id: contrato,
+        nome: dadosContrato.nome,
+        pis: String(dadosContrato.pis ?? ''),
+        dataSyncPonto: dataHoje,
+        batida1: formatarHora(horasOrdenadas[0]),
+        batida2: formatarHora(horasOrdenadas[1]),
+        batida3: formatarHora(horasOrdenadas[2]),
+        batida4: formatarHora(horasOrdenadas[3]),
+        batida5: formatarHora(horasOrdenadas[4]),
+        batida6: formatarHora(horasOrdenadas[5]),
       }
     })
-
-    await Promise.all(promessas)
-  }
-
-  return pessoasComBatida
     .filter((pessoa) => Boolean(pessoa.batida1))
     .sort((left, right) => left.nome.localeCompare(right.nome, 'pt-BR'))
+
+  return {
+    date: dataHoje,
+    totalAtivos: contratosAtivosMap.size,
+    totalPresentes: presentesHoje.length,
+    unidade: unidade || null,
+    presentesHoje,
+  }
 }
 
 async function replaceRegistroPecas(supabase, registroId, selectedPieces) {
@@ -419,19 +548,73 @@ app.get('/api/health', (_request, response) => {
 
 app.get('/api/pecas', async (_request, response) => {
   try {
-    const supabase = createSupabasePecasClient()
-    const { data, error } = await supabase
-      .from('pecas')
-      .select('id, nome, vol, data, sub, status, setor, qtd, secao, produto, sigla, obra, peca_nome')
-      .eq('setor', 'concretagem')
-      .eq('status', 'Programado')
-      .order('nome', { ascending: true })
+    const hojeLabel = (() => {
+      const now = new Date()
+      const day = String(now.getDate()).padStart(2, '0')
+      const month = [
+        'jan',
+        'fev',
+        'mar',
+        'abr',
+        'mai',
+        'jun',
+        'jul',
+        'ago',
+        'set',
+        'out',
+        'nov',
+        'dez',
+      ][now.getMonth()]
+      return `${day}/${month}`
+    })()
 
-    if (error) {
-      throw new Error(error.message)
+    const normalizeText = (value) =>
+      String(value ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\./g, '')
+        .replace(/\s+/g, '')
+        .toLowerCase()
+        .replace('de', '')
+
+    const quadroResponse = await fetch(
+      'https://programacao-de-fabrica.vercel.app/api/quadro',
+    )
+
+    if (!quadroResponse.ok) {
+      const body = await quadroResponse.text()
+      throw new Error(
+        `Falha ao consultar quadro (${quadroResponse.status}): ${body}`,
+      )
     }
 
-    response.json({ dados: data ?? [] })
+    const quadroPayload = await quadroResponse.json()
+    const pecas = Array.isArray(quadroPayload?.pecas) ? quadroPayload.pecas : []
+
+    const hojeNorm = normalizeText(hojeLabel)
+    const dados = pecas
+      .filter(
+        (piece) =>
+          normalizeText(piece?.status) === 'programado' &&
+          normalizeText(piece?.data) === hojeNorm,
+      )
+      .map((piece, index) => ({
+        id: `${piece?.obra ?? 'obra'}-${piece?.peca ?? 'peca'}-${piece?.data ?? 'data'}-${index}`,
+        nome: piece?.peca ?? '',
+        vol: Number(piece?.volume) || 0,
+        data: piece?.data ?? '',
+        sub: piece?.forma ?? '',
+        status: piece?.status ?? '',
+        setor: piece?.setor ?? '',
+        qtd: 1,
+        secao: '',
+        produto: '',
+        sigla: '',
+        obra: piece?.obra ?? '',
+        peca_nome: piece?.peca ?? '',
+      }))
+
+    response.json({ dados })
   } catch (error) {
     console.error('Erro na rota /api/pecas:', error)
     response.status(500).json({
@@ -444,35 +627,16 @@ app.get('/api/pecas', async (_request, response) => {
 
 app.get('/api/efetivo', async (_request, response) => {
   try {
-    if (
-      !process.env.RHID_EMAIL ||
-      !process.env.RHID_PASSWORD ||
-      !process.env.RHID_DOMAIN
-    ) {
-      response.status(500).json({
-        success: false,
-        error:
-          'Configure RHID_EMAIL, RHID_PASSWORD e RHID_DOMAIN antes de usar /api/efetivo.',
-      })
-      return
-    }
-
-    const accessToken = await loginRhId()
-    const pessoasAtivas = await fetchActivePeople(accessToken)
-    const dataHoje = getTodayInTimezone(APP_TIMEZONE)
-    const presentesHoje = await fetchTodaysPunches(
-      accessToken,
-      pessoasAtivas,
-      dataHoje,
-    )
+    const efetivo = await fetchEfetivoFromCloudmetadados()
 
     response.json({
       success: true,
-      date: dataHoje,
-      totalAtivos: pessoasAtivas.length,
-      totalPresentes: presentesHoje.length,
-      presentesHoje,
-      message: `Consulta concluida. ${presentesHoje.length} pessoa(s) com entrada registrada em ${dataHoje}.`,
+      date: efetivo.date,
+      unidade: efetivo.unidade,
+      totalAtivos: efetivo.totalAtivos,
+      totalPresentes: efetivo.totalPresentes,
+      presentesHoje: efetivo.presentesHoje,
+      message: `Consulta concluida. ${efetivo.totalPresentes} pessoa(s) com entrada registrada em ${efetivo.date}.`,
     })
   } catch (error) {
     console.error('Erro na rota /api/efetivo:', error)
@@ -505,7 +669,7 @@ app.post('/api/registros', upload.array('photos'), async (request, response) => 
     if (!date || !shift || !sector || !lead) {
       response.status(400).json({
         success: false,
-        error: 'Campos obrigatórios ausentes para salvar o registro.',
+        error: 'Campos obrigatÃ³rios ausentes para salvar o registro.',
       })
       return
     }
@@ -577,7 +741,7 @@ app.put('/api/registros/:id', upload.array('photos'), async (request, response) 
     if (!registroId || !date || !shift || !sector || !lead) {
       response.status(400).json({
         success: false,
-        error: 'Campos obrigatórios ausentes para atualizar o registro.',
+        error: 'Campos obrigatÃ³rios ausentes para atualizar o registro.',
       })
       return
     }
@@ -585,7 +749,7 @@ app.put('/api/registros/:id', upload.array('photos'), async (request, response) 
     if (!isUuid(registroId)) {
       response.status(400).json({
         success: false,
-        error: 'ID inválido para atualizar registro.',
+        error: 'ID invÃ¡lido para atualizar registro.',
       })
       return
     }
@@ -640,7 +804,7 @@ app.delete('/api/registros/:id', async (request, response) => {
     if (!registroId) {
       response.status(400).json({
         success: false,
-        error: 'ID do registro não informado para exclusão.',
+        error: 'ID do registro nÃ£o informado para exclusÃ£o.',
       })
       return
     }
@@ -648,7 +812,7 @@ app.delete('/api/registros/:id', async (request, response) => {
     if (!isUuid(registroId)) {
       response.status(400).json({
         success: false,
-        error: 'ID inválido para exclusão.',
+        error: 'ID invÃ¡lido para exclusÃ£o.',
       })
       return
     }
@@ -691,3 +855,4 @@ app.get('/{*path}', (_request, response) => {
 app.listen(PORT, () => {
   console.log(`Servidor ativo em http://localhost:${PORT}`)
 })
+

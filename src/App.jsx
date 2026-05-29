@@ -1090,7 +1090,7 @@ function DesktopFormPage({
                 </p>
               ) : null}
 
-              {filteredPieces.slice(0, 24).map((piece) => {
+              {filteredPieces.map((piece) => {
                 const isChecked = form.selectedPieces.some(
                   (selected) => selected.idPeca === piece.idPeca,
                 )
@@ -1152,7 +1152,7 @@ function DesktopFormPage({
               ) : null}
 
               {workersLoading ? (
-                <p className="hint-text">Carregando efetivo da RHID...</p>
+                <p className="hint-text">Carregando efetivo da API...</p>
               ) : null}
               {workersError ? <p className="form-error">{workersError}</p> : null}
 
@@ -1437,7 +1437,7 @@ function MobileFormPage({
 
   return (
     <main className="panel entry-form mobile-form-page">
-      <div className="mobile-dashboard" style={{ width: '350px' }}>
+      <div className="mobile-dashboard">
         <aside className="sidebar">
           <div className="sidebar-brand">
             <p className="eyebrow">Diário de Fábrica</p>
@@ -1445,7 +1445,7 @@ function MobileFormPage({
         </aside>
       </div>
       <NavLink to="/dashboard" className="back-link mobile-form-back">
-        ← Voltar ao dashboard
+        ? Voltar ao dashboard
       </NavLink>
       
       <h1 className="mobile-form-title-box">{isEditing ? 'Editar registro' : 'Formulário'}</h1>
@@ -1588,7 +1588,7 @@ function MobileFormPage({
                 </p>
               ) : null}
 
-              {filteredPieces.slice(0, 24).map((piece) => {
+              {filteredPieces.map((piece) => {
                 const isChecked = form.selectedPieces.some(
                   (selected) => selected.idPeca === piece.idPeca,
                 )
@@ -1647,7 +1647,7 @@ function MobileFormPage({
               ) : null}
 
               {workersLoading ? (
-                <p className="hint-text">Carregando efetivo da RHID...</p>
+                <p className="hint-text">Carregando efetivo da API...</p>
               ) : null}
               {workersError ? <p className="form-error">{workersError}</p> : null}
 
@@ -2283,7 +2283,7 @@ function DesktopAppShell() {
           setWorkersError(
             error instanceof Error
               ? error.message
-              : 'Não foi possível carregar o efetivo da RHID.',
+              : 'Não foi possível carregar o efetivo da API.',
           )
         }
       } finally {
@@ -2772,7 +2772,7 @@ function MobileAppShell() {
           setWorkersError(
             error instanceof Error
               ? error.message
-              : 'Não foi possível carregar o efetivo da RHID.',
+              : 'Não foi possível carregar o efetivo da API.',
           )
         }
       } finally {
