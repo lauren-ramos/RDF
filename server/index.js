@@ -722,13 +722,31 @@ app.post('/api/auth/login', async (request, response) => {
       return
     }
 
-    const isPasswordValid = await bcrypt.compare(password, user.password_hash)
+    const storedHash = String(user.password_hash ?? '')
+    const looksLikeBcryptHash = /^\$2[aby]\$\d{2}\$/.test(storedHash)
+    const isPasswordValid = looksLikeBcryptHash
+      ? await bcrypt.compare(password, storedHash)
+      : password === storedHash
+
     if (!isPasswordValid) {
       response.status(401).json({
         success: false,
         error: 'Usuario ou senha invalidos.',
       })
       return
+    }
+
+    // Migra senha legada em texto puro para hash bcrypt no primeiro login valido.
+    if (!looksLikeBcryptHash) {
+      const passwordHash = await bcrypt.hash(password, 10)
+      const { error: updatePasswordError } = await supabase
+        .from(AUTH_TABLE)
+        .update({ password_hash: passwordHash })
+        .eq('id', user.id)
+
+      if (updatePasswordError) {
+        throw new Error(updatePasswordError.message)
+      }
     }
 
     const now = Math.floor(Date.now() / 1000)

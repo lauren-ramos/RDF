@@ -440,6 +440,10 @@
   backdrop-filter: blur(4px);
 }
 
+.auth-strip > span {
+  min-width: 0;
+}
+
 .auth-logout {
   border: 1px solid #d2a12d;
   background: #fff6df;
@@ -2103,6 +2107,25 @@ textarea {
     color: #111111;
   }
 
+  .auth-strip-mobile {
+    position: fixed;
+    top: calc(10px + env(safe-area-inset-top));
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    z-index: 35;
+    display: flex;
+    justify-content: space-between;
+    width: min(100% - 18px, 430px);
+    margin: 0;
+  }
+
+  .auth-strip-mobile > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   body::before,
   body::after,
   .hero-stripe,
@@ -2995,13 +3018,17 @@ textarea {
     color: #111;
   }
 
+  .dashboard-layout-mobile {
+    padding-top: calc(78px + env(safe-area-inset-top));
+  }
+
   .mobile-form-page {
     border: 0;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
     padding: 0;
-    padding-top: 18px;
+    padding-top: calc(78px + env(safe-area-inset-top));
     padding-bottom: 36px;
     margin-inline: 9px;
     overflow-x: hidden;

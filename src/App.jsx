@@ -3477,7 +3477,7 @@ function AppModeRouter({ session, onLogout }) {
 
   return (
     <>
-      <header className="auth-strip">
+      <header className={`auth-strip ${isMobile ? 'auth-strip-mobile' : ''}`}>
         <span>{session?.user?.name ?? session?.user?.username}</span>
         <button type="button" className="auth-logout" onClick={onLogout}>
           Sair
