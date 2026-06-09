@@ -1371,7 +1371,7 @@ function DesktopFormPage({
           </section>
         </div>
 
-        <button className="primary-button" type="submit">
+        <button className="primary-button" type="submit" disabled={submittingRecord}>
           {submittingRecord
             ? 'Salvando registro...'
             : isEditing
@@ -1489,7 +1489,7 @@ function MobileFormPage({
         </aside>
       </div>
       <NavLink to="/dashboard" className="back-link mobile-form-back">
-        ? Voltar ao dashboard
+        ← Voltar ao dashboard
       </NavLink>
       
       <h1 className="mobile-form-title-box">{isEditing ? 'Editar registro' : 'Formulário'}</h1>
@@ -1838,14 +1838,14 @@ function MobileFormPage({
           </section>
         </div>
 
+        <button className="primary-button" type="submit" disabled={submittingRecord}>
+          {submittingRecord
+            ? 'Salvando registro...'
+            : isEditing
+              ? 'Atualizar registro'
+              : 'Registrar no diário'}
+        </button>
       </form>
-      <button className="primary-button" type="submit">
-        {submittingRecord
-          ? 'Salvando registro...'
-          : isEditing
-            ? 'Atualizar registro'
-            : 'Registrar no diário'}
-      </button>
     </main>
   )
 }

@@ -91,6 +91,32 @@ textarea {
   font: inherit;
 }
 
+/* Polimento global: cor de destaque consistente nos controles,
+   remove o flash de toque azulado no mobile e dá feedback de cursor. */
+input,
+select,
+textarea,
+button {
+  accent-color: var(--accent);
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:not(:disabled),
+a,
+label,
+[role='button'] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+img {
+  max-width: 100%;
+}
+
 #root {
   min-height: 100vh;
 }
